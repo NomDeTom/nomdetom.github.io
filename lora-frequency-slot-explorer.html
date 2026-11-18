@@ -1,0 +1,2601 @@
+<!doctype html>
+<!-- Agentic tools: calculator-template.html, lora-frame-structure-visualiser.html look and feel, 3-state theme system, accessibility patterns, attribution infrastructure -->
+<!-- Data: region table, preset bandwidths, bandwidth codes, djb2 hash and slot arithmetic from the Meshtastic firmware (src/mesh/RadioInterface.cpp, src/mesh/MeshRadio.h, src/DisplayFormatters.cpp), with the proposed single slot resolver -->
+<!-- LLMs: Claude Opus 5.5 (via Claude Code) -->
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#ffffff" />
+    <title>LoRa Frequency Slot Explorer (Meshtastic)</title>
+    <style>
+      /* ============================================================
+       CSS VARIABLES - customize colors here for your calculator
+       ============================================================ */
+      :root {
+        --page-bg: #f7f7f2;
+        --panel-bg: #ffffff;
+        --field-bg: #ffffff;
+        --text: #1f2520;
+        --muted: #5c645d;
+        --disabled: #888a88;
+        --border: #d9ddd4;
+        --accent: #1d6b43;
+        --accent-soft: #eef6ef;
+        --chip-selected-text: #ffffff;
+        --error-text: #8c1d1d;
+      }
+
+      :root[data-theme="dark"] {
+        --page-bg: #111713;
+        --panel-bg: #1a241d;
+        --field-bg: #131b15;
+        --text: #e5efe6;
+        --muted: #b2beb4;
+        --disabled: #7a827b;
+        --border: #3a4d40;
+        --accent: #81d39d;
+        --accent-soft: #23362a;
+        --chip-selected-text: #0f1b13;
+        --error-text: #ffb4b4;
+      }
+
+      /* ============================================================
+       SHARED BASE STYLES - do not modify
+       ============================================================ */
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        background: var(--page-bg);
+        color: var(--text);
+        font-family: "Segoe UI", Helvetica, Arial, sans-serif;
+        line-height: 1.5;
+      }
+
+      main {
+        width: min(100%, 96rem);
+        margin: 0 auto;
+        padding: 2rem 1rem 3rem;
+      }
+
+      header {
+        margin-bottom: 1rem;
+      }
+
+      h1 {
+        margin: 0;
+        font-size: clamp(2rem, 5vw, 2.75rem);
+        line-height: 1.1;
+      }
+
+      .subtitle {
+        margin: 0.5rem 0 0;
+        color: var(--muted);
+        font-size: 0.98rem;
+      }
+
+      .top-actions {
+        margin-top: 0.75rem;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.6rem;
+      }
+
+      .action-btn {
+        border: 1px solid var(--border);
+        background: var(--panel-bg);
+        color: var(--text);
+        padding: 0.45rem 0.75rem;
+        font: inherit;
+        font-size: 0.9rem;
+        line-height: 1.2;
+        cursor: pointer;
+      }
+
+      .action-btn:hover {
+        border-color: var(--accent);
+        color: var(--accent);
+      }
+
+      a.action-btn {
+        display: inline-block;
+        text-decoration: none;
+      }
+
+      button:focus-visible,
+      a:focus-visible,
+      .scroll-box:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+
+      .hosted-note {
+        margin: 0.55rem 0 0;
+        color: var(--muted);
+        font-size: 0.88rem;
+      }
+
+      .attribution-block[hidden] {
+        display: none !important;
+      }
+
+      .attribution-link {
+        color: inherit;
+        text-decoration: underline;
+      }
+
+      a:not(.action-btn):not(.attribution-link) {
+        color: var(--accent);
+        text-decoration: none;
+      }
+      a:not(.action-btn):not(.attribution-link):hover {
+        text-decoration: underline;
+      }
+
+      .calculator-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+        align-items: start;
+        gap: 1rem;
+      }
+
+      section {
+        background: var(--panel-bg);
+        border: 1px solid var(--border);
+        padding: 1rem;
+        margin-top: 1rem;
+      }
+
+      .formulas-section {
+        margin-top: 1.5rem;
+      }
+
+      h2 {
+        margin: 0 0 1rem;
+        font-size: 1rem;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: var(--muted);
+      }
+
+      h3 {
+        margin: 0 0 0.6rem;
+        font-size: 0.95rem;
+      }
+
+      .field {
+        display: grid;
+        gap: 0.35rem;
+        margin-bottom: 0.9rem;
+      }
+
+      label {
+        font-weight: 600;
+        display: grid;
+        gap: 0.35rem;
+      }
+
+      .group-label {
+        font-weight: 600;
+        margin: 0 0 0.35rem;
+      }
+
+      input,
+      select {
+        width: 100%;
+        padding: 0.75rem 0.85rem;
+        border: 1px solid var(--border);
+        border-radius: 0;
+        background: var(--field-bg);
+        color: var(--text);
+        font: inherit;
+      }
+
+      input:focus,
+      select:focus {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+        border-color: var(--accent);
+      }
+
+      input:disabled {
+        color: var(--disabled);
+      }
+
+      .results {
+        display: grid;
+        gap: 0.75rem;
+      }
+
+      .result {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: baseline;
+        column-gap: 1rem;
+        padding: 0.85rem 0;
+        border-top: 1px solid var(--border);
+      }
+
+      .result:first-child {
+        border-top: 0;
+        padding-top: 0;
+      }
+
+      .result-label {
+        color: var(--muted);
+      }
+
+      .result-value {
+        font-size: 1.2rem;
+        font-weight: 700;
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .result-primary .result-value {
+        font-size: 1.5rem;
+        color: var(--accent);
+      }
+
+      .optional {
+        font-weight: 400;
+        color: var(--muted);
+        font-size: 0.88em;
+      }
+
+      .formula-note {
+        margin-top: 1rem;
+        padding: 0.8rem 0.9rem;
+        background: var(--accent-soft);
+        color: var(--muted);
+        font-size: 0.92rem;
+        display: grid;
+        gap: 0.35rem;
+      }
+
+      .formula-note span {
+        display: block;
+      }
+
+      /* -------- view switcher (joined tab bar) -------- */
+      .view-switch {
+        display: flex;
+        gap: 0;
+        margin-bottom: 0.9rem;
+      }
+
+      .view-switch-btn {
+        flex: 1;
+        border: 1px solid var(--border);
+        background: var(--panel-bg);
+        color: var(--muted);
+        font: inherit;
+        font-size: 0.9rem;
+        padding: 0.55rem 0.75rem;
+        cursor: pointer;
+        text-align: center;
+      }
+
+      .view-switch-btn + .view-switch-btn {
+        border-left: none;
+      }
+
+      .view-switch-btn.active {
+        background: var(--accent-soft);
+        color: var(--accent);
+        border-color: var(--accent);
+      }
+
+      /* -------- status / feedback line -------- */
+      .status {
+        margin-top: 0.5rem;
+        color: var(--muted);
+        font-size: 0.9rem;
+        min-height: 1.25em;
+      }
+
+      .status.error {
+        color: var(--error-text);
+      }
+
+      .section-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 0.75rem;
+        gap: 0.75rem;
+        flex-wrap: wrap;
+      }
+
+      .section-header h2 {
+        margin: 0;
+      }
+
+      .field-hint {
+        color: var(--muted);
+        font-size: 0.82rem;
+        font-weight: 400;
+      }
+
+      .two-col-fields {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        column-gap: 1rem;
+        row-gap: 0.9rem;
+        margin-bottom: 0.9rem;
+        align-items: start;
+      }
+
+      .two-col-fields .field {
+        margin-bottom: 0;
+      }
+
+      /* -------- self-labeling toggle button -------- */
+      .chip-btn {
+        border: 1px solid var(--border);
+        background: var(--panel-bg);
+        color: var(--muted);
+        font: inherit;
+        font-size: 0.84rem;
+        padding: 0.4rem 0.65rem;
+        cursor: pointer;
+      }
+
+      .chip-btn.active {
+        background: var(--accent-soft);
+        color: var(--accent);
+        border-color: var(--accent);
+      }
+
+      .chip-btn:hover {
+        border-color: var(--accent);
+        color: var(--accent);
+      }
+
+      /* -------- field help (details/summary) -------- */
+      .field-help {
+        border: 1px solid var(--border);
+        background: var(--accent-soft);
+        padding: 0.4rem 0.55rem;
+        color: var(--muted);
+      }
+
+      .field-help summary {
+        cursor: pointer;
+        font-size: 0.84rem;
+        color: var(--text);
+      }
+
+      .field-help-content {
+        margin-top: 0.45rem;
+        font-size: 0.84rem;
+        display: grid;
+        gap: 0.25rem;
+      }
+
+      .field-help-content p {
+        margin: 0;
+      }
+
+      /* -------- status pills -------- */
+      .ok-pill,
+      .warn-pill,
+      .skip-pill,
+      .bad-pill {
+        display: inline-block;
+        font-size: 0.74rem;
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
+        border: 1px solid;
+        padding: 0.1rem 0.35rem;
+        white-space: nowrap;
+      }
+
+      .ok-pill {
+        color: var(--accent);
+        border-color: var(--accent);
+      }
+      .warn-pill {
+        color: #8a6500;
+        border-color: #8a6500;
+      }
+      .skip-pill {
+        color: var(--muted);
+        border-color: var(--muted);
+      }
+      .bad-pill {
+        color: var(--error-text);
+        border-color: var(--error-text);
+      }
+
+      :root[data-theme="dark"] .warn-pill {
+        color: #f2cf70;
+        border-color: #f2cf70;
+      }
+
+      @media (max-width: 640px) {
+        main {
+          padding: 1.25rem 0.9rem 2rem;
+        }
+
+        .calculator-grid {
+          grid-template-columns: 1fr;
+        }
+
+        .result {
+          grid-template-columns: 1fr;
+        }
+
+        .result-value {
+          text-align: left;
+        }
+
+        .two-col-fields {
+          grid-template-columns: 1fr;
+        }
+      }
+
+      .page-footer {
+        margin: 2rem 0 0;
+        padding-top: 0.75rem;
+        border-top: 1px solid var(--border);
+        color: var(--muted);
+        font-size: 0.82rem;
+        text-align: center;
+      }
+
+      /* ============================================================
+       SLOT EXPLORER - band strips, the slot plot and the tables
+       Two marks only: slots in ink (--muted) and the tuned slot in
+       --accent, so no categorical palette is needed. Markers above
+       the plot are named in text, never told apart by colour.
+       ============================================================ */
+      .mono {
+        font-family: "Courier New", monospace;
+      }
+
+      .scroll-box {
+        overflow: auto;
+      }
+
+      .scroll-box.tall {
+        max-height: 26rem;
+        border: 1px solid var(--border);
+      }
+
+      table.data {
+        border-collapse: collapse;
+        width: 100%;
+      }
+
+      table.data th,
+      table.data td {
+        text-align: right;
+        padding: 0.4rem 0.6rem;
+        border-bottom: 1px solid var(--border);
+        vertical-align: middle;
+      }
+
+      table.data thead th {
+        color: var(--muted);
+        font-size: 0.82rem;
+        font-weight: 600;
+        position: sticky;
+        top: 0;
+        background: var(--panel-bg);
+        z-index: 1;
+        white-space: nowrap;
+      }
+
+      table.data td {
+        font-family: "Courier New", monospace;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+
+      table.data .txt {
+        text-align: left;
+        font-family: inherit;
+        white-space: normal;
+      }
+
+      #region-table {
+        min-width: 62rem;
+      }
+
+      #slot-table {
+        min-width: 34rem;
+      }
+
+      table.data tr.is-selected th,
+      table.data tr.is-selected td {
+        background: var(--accent-soft);
+      }
+
+      table.data tr.is-selected td:first-child,
+      table.data tr.is-selected th:first-child {
+        box-shadow: inset 3px 0 0 var(--accent);
+      }
+
+      table.data tr.row-link {
+        cursor: pointer;
+      }
+
+      table.data tr.row-link:hover th,
+      table.data tr.row-link:hover td {
+        background: var(--accent-soft);
+      }
+
+      table.data tr.row-link:hover .region-btn {
+        border-color: var(--accent);
+      }
+
+      .region-btn {
+        border: 1px solid var(--border);
+        background: var(--panel-bg);
+        color: var(--accent);
+        font: inherit;
+        font-family: "Courier New", monospace;
+        font-weight: 700;
+        font-size: 0.86rem;
+        padding: 0.25rem 0.5rem;
+        cursor: pointer;
+        min-width: 7.5rem;
+        text-align: left;
+      }
+
+      .region-btn:hover {
+        border-color: var(--accent);
+      }
+
+      .strip-cell {
+        width: 14rem;
+        min-width: 10rem;
+      }
+
+      .strip {
+        display: block;
+        width: 100%;
+        height: 18px;
+      }
+
+      /* --slot is lighter than --muted so the tuned slot (--accent) separates from it: 1.95:1 light,
+         2.37:1 dark, while staying 3:1 against the band and the panel. Height and outline carry the rest. */
+      :root {
+        --slot: #878f88;
+      }
+      :root[data-theme="dark"] {
+        --slot: #757d76;
+      }
+
+      .sl {
+        fill: var(--slot);
+      }
+
+      .sl-on {
+        fill: var(--accent);
+        stroke: var(--text);
+        stroke-width: 1;
+      }
+
+      .band-bg {
+        fill: var(--accent-soft);
+        stroke: var(--muted);
+        stroke-width: 1;
+      }
+
+      .band-edge {
+        stroke: var(--text);
+        stroke-width: 1.5;
+      }
+
+      .past-edge {
+        fill: var(--error-text);
+      }
+
+      .mk-line {
+        stroke: var(--text);
+        stroke-width: 1;
+      }
+
+      .mk-line.win {
+        stroke: var(--accent);
+        stroke-width: 2;
+      }
+
+      .mk-text {
+        font-family: "Courier New", monospace;
+        font-size: 11px;
+        font-weight: 700;
+        fill: var(--text);
+      }
+
+      .mk-text.win {
+        fill: var(--accent);
+      }
+
+      .ax-text {
+        font-family: "Courier New", monospace;
+        font-size: 11px;
+        fill: var(--muted);
+      }
+
+      .ax-line {
+        stroke: var(--muted);
+        stroke-width: 1;
+      }
+
+      .hover-line {
+        stroke: var(--text);
+        stroke-width: 1;
+        stroke-dasharray: 3 3;
+      }
+
+      .plot {
+        position: relative;
+      }
+
+      .plot svg {
+        display: block;
+        width: 100%;
+        height: auto;
+        cursor: crosshair;
+        touch-action: pan-y;
+      }
+
+      .tip {
+        position: absolute;
+        pointer-events: none;
+        opacity: 0;
+        transition: opacity 0.09s;
+        background: var(--panel-bg);
+        border: 1px solid var(--border);
+        padding: 0.45rem 0.6rem;
+        font-family: "Courier New", monospace;
+        font-size: 0.78rem;
+        white-space: nowrap;
+        z-index: 5;
+      }
+
+      .tip.on {
+        opacity: 1;
+      }
+
+      .tip dl {
+        display: grid;
+        grid-template-columns: auto auto;
+        gap: 0 0.6rem;
+        margin: 0.3rem 0 0;
+      }
+
+      .tip dt {
+        color: var(--muted);
+      }
+
+      .tip dd {
+        margin: 0;
+        text-align: right;
+      }
+
+      .legend {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.35rem 1rem;
+        margin: 0 0 0.6rem;
+        padding: 0;
+        list-style: none;
+        color: var(--muted);
+        font-size: 0.82rem;
+      }
+
+      .legend li {
+        display: flex;
+        align-items: center;
+        gap: 0.4rem;
+      }
+
+      .swatch {
+        width: 0.8rem;
+        height: 0.8rem;
+        flex: none;
+      }
+
+      ol.ladder {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        display: grid;
+        gap: 0;
+      }
+
+      ol.ladder li {
+        display: grid;
+        grid-template-columns: 2rem minmax(0, 1fr) auto;
+        gap: 0.6rem;
+        align-items: baseline;
+        padding: 0.55rem 0.4rem;
+        border-top: 1px solid var(--border);
+      }
+
+      ol.ladder li:first-child {
+        border-top: 0;
+      }
+
+      ol.ladder li.win {
+        background: var(--accent-soft);
+        box-shadow: inset 3px 0 0 var(--accent);
+      }
+
+      ol.ladder li.unreached .rule-text {
+        color: var(--muted);
+      }
+
+      .rule-num {
+        font-family: "Courier New", monospace;
+        font-weight: 700;
+        text-align: right;
+      }
+
+      .rule-text strong {
+        display: block;
+      }
+
+      .rule-detail {
+        display: block;
+        color: var(--muted);
+        font-size: 0.86rem;
+      }
+
+      .pin-btn {
+        border: 1px solid var(--border);
+        background: var(--panel-bg);
+        color: var(--text);
+        font: inherit;
+        font-family: "Courier New", monospace;
+        font-size: 0.86rem;
+        padding: 0.15rem 0.5rem;
+        min-width: 3.2rem;
+        cursor: pointer;
+        text-align: right;
+      }
+
+      .pin-btn:hover {
+        border-color: var(--accent);
+        color: var(--accent);
+      }
+
+      .note-list {
+        margin: 0;
+        padding-left: 1.2rem;
+        color: var(--muted);
+        font-size: 0.9rem;
+      }
+
+      .note-list li + li {
+        margin-top: 0.3rem;
+      }
+
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+        border: 0;
+      }
+
+      /* Padding: hatched guard inside a slot's allocation. Spacing: the bare band between allocations. */
+      .hatch-line {
+        stroke: var(--slot);
+        stroke-width: 1.2;
+      }
+
+      .alloc {
+        fill: none;
+        stroke: var(--text);
+        stroke-width: 1;
+      }
+
+      .spacing-box {
+        fill: none;
+        stroke: var(--muted);
+        stroke-width: 1;
+        stroke-dasharray: 4 3;
+      }
+
+      .dim-line {
+        stroke: var(--text);
+        stroke-width: 1;
+      }
+
+      .dim-text {
+        font-family: "Courier New", monospace;
+        font-size: 12px;
+        fill: var(--text);
+      }
+
+      .dim-text.sub {
+        fill: var(--muted);
+        font-size: 11px;
+      }
+
+      .map-cluster + .map-cluster {
+        margin-top: 1.5rem;
+        padding-top: 1rem;
+        border-top: 1px solid var(--border);
+      }
+
+      .map-label {
+        font-family: "Courier New", monospace;
+        font-size: 12px;
+        font-weight: 700;
+        fill: var(--text);
+      }
+
+      .map-row:hover .band-bg,
+      .map-row.on .band-bg {
+        stroke: var(--accent);
+        stroke-width: 2;
+      }
+
+      .map-row {
+        cursor: pointer;
+      }
+
+      .map-table {
+        margin-top: 0.75rem;
+      }
+
+      .map-table table.data {
+        min-width: 36rem;
+      }
+
+      /* Outlier highlight: warm tint + underline + arrow, so it reads without colour */
+      :root {
+        --outlier-bg: #f3d27a;
+        --outlier-edge: #8a6500;
+      }
+      :root[data-theme="dark"] {
+        --outlier-bg: #544414;
+        --outlier-edge: #f2cf70;
+      }
+
+      mark.outlier {
+        background: var(--outlier-bg);
+        color: var(--text);
+        border-bottom: 2px solid var(--outlier-edge);
+        padding: 0.05rem 0.25rem;
+      }
+
+      .outlier-dir {
+        font-weight: 700;
+        margin-left: 0.2rem;
+        font-family: "Segoe UI", Helvetica, Arial, sans-serif;
+      }
+
+      /* Keep chart text legible on a phone: the drawing scrolls in its own box instead of shrinking */
+      .chart-scroll {
+        overflow-x: auto;
+      }
+
+      .chart-scroll > svg {
+        min-width: 40rem;
+      }
+
+      .past-edge {
+        stroke: var(--text);
+        stroke-width: 1;
+        stroke-dasharray: 2 2;
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .tip {
+          transition: none;
+        }
+      }
+
+      @media (forced-colors: active) {
+        .sl {
+          fill: CanvasText;
+        }
+        .sl-on {
+          fill: Highlight;
+          stroke: CanvasText;
+        }
+        .past-edge {
+          fill: Mark;
+          stroke: CanvasText;
+        }
+        .band-bg {
+          fill: Canvas;
+          stroke: CanvasText;
+        }
+        .hatch-line,
+        .spacing-box {
+          stroke: GrayText;
+        }
+        .alloc {
+          stroke: CanvasText;
+        }
+        .map-row.on .band-bg,
+        .map-row:hover .band-bg {
+          stroke: Highlight;
+        }
+      }
+    </style>
+    <link rel="stylesheet" href="directory-override.css" />
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>LoRa frequency slot explorer — Meshtastic</h1>
+        <p class="subtitle">
+          How much band each Meshtastic region has, how it is cut into frequency slots at a given
+          bandwidth, and which slot a node tunes for a given channel name, pin and region rule. The
+          slot choice follows the proposed single resolver: one order of precedence for the radio,
+          the config clamp and the beacon.
+        </p>
+
+        <!-- STANDARD HEADER CONTROLS - do not modify structure -->
+        <div class="top-actions">
+          <a class="action-btn" href="index.html">Back to index</a>
+          <button
+            id="toggle-theme-btn"
+            class="action-btn"
+            type="button"
+            aria-pressed="false"
+          >
+            Theme: Auto
+          </button>
+          <!-- ADD YOUR CUSTOM BUTTONS HERE (e.g., Show parser, Export results) -->
+          <button
+            id="toggle-attribution-btn"
+            class="action-btn"
+            type="button"
+            aria-expanded="true"
+          >
+            Hide attribution
+          </button>
+        </div>
+
+        <!-- ATTRIBUTION BLOCK - required for licensing -->
+        <div id="attribution-block" class="attribution-block">
+          <p id="hosted-note" class="hosted-note">
+            Did you know: this calculator can be saved and used locally!
+          </p>
+          <p class="hosted-note">
+            Region table, preset bandwidths, bandwidth codes, the djb2 name hash and the slot
+            arithmetic are taken from the
+            <a class="attribution-link" href="https://github.com/meshtastic/firmware">Meshtastic firmware</a>
+            (GPL-3.0): <span class="mono">RadioInterface.cpp</span>,
+            <span class="mono">MeshRadio.h</span> and <span class="mono">DisplayFormatters.cpp</span>.
+            The order of precedence is the proposed <span class="mono">resolveFrequencySlot()</span>
+            used by the tuner and the clamp alike; it is not yet merged.
+          </p>
+          <p class="hosted-note">
+            CC BY-SA 4.0 • By NomDeTom •
+            <a
+              class="attribution-link"
+              href="https://github.com/nomdetom/nomdetom.github.io"
+              >GitHub repo</a
+            >
+            •
+            <a class="attribution-link" href="https://buymeacoffee.com/nomdetom"
+              >Buy me a coffee</a
+            >
+          </p>
+        </div>
+      </header>
+
+      <div class="view-switch" role="tablist" aria-label="View">
+        <button type="button" class="view-switch-btn active" id="tab-bands" role="tab"
+          aria-selected="true" aria-controls="view-bands">Band space by region</button>
+        <button type="button" class="view-switch-btn" id="tab-slots" role="tab"
+          aria-selected="false" aria-controls="view-slots" tabindex="-1">Slots in one region</button>
+        <button type="button" class="view-switch-btn" id="tab-map" role="tab"
+          aria-selected="false" aria-controls="view-map" tabindex="-1">Regions side by side</button>
+      </div>
+
+      <div id="view-map" role="tabpanel" aria-labelledby="tab-map" hidden>
+        <section style="margin-top: 0" aria-labelledby="map-h">
+          <div class="section-header">
+            <h2 id="map-h">Where the regions sit</h2>
+            <span class="field-hint">Regions that overlap or sit close share one frequency axis. Slots are each region's default preset; the tuned default slot is in accent.</span>
+          </div>
+          <ul class="legend">
+            <li><svg class="swatch" viewBox="0 0 10 10" aria-hidden="true"><rect class="band-bg" x="0.5" y="0.5" width="9" height="9" /></svg>Region band</li>
+            <li><svg class="swatch" viewBox="0 0 10 10" aria-hidden="true"><rect class="sl" width="10" height="10" /></svg>Slot signal</li>
+            <li><svg class="swatch" viewBox="0 0 10 10" aria-hidden="true"><defs><pattern id="hatch-key1" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line class="hatch-line" x1="0" y1="0" x2="0" y2="4" /></pattern></defs><rect width="10" height="10" fill="url(#hatch-key1)" /></svg>Padding</li>
+            <li><svg class="swatch" viewBox="0 0 10 10" aria-hidden="true"><rect class="sl-on" width="10" height="10" /></svg>Default slot</li>
+          </ul>
+          <div id="map-clusters"></div>
+        </section>
+      </div>
+
+      <div id="view-bands" role="tabpanel" aria-labelledby="tab-bands">
+      <!-- ============================ BAND SPACE ============================ -->
+      <section style="margin-top: 0" aria-labelledby="bands-h">
+        <div class="section-header">
+          <h2 id="bands-h">Band space by region</h2>
+          <span class="field-hint">At each region's default preset and the default channel name. Choose a region to explore its slots.</span>
+        </div>
+        <ul class="legend">
+          <li><svg class="swatch" viewBox="0 0 10 10" aria-hidden="true"><rect class="sl" width="10" height="10" /></svg>Slot</li>
+          <li><svg class="swatch" viewBox="0 0 10 10" aria-hidden="true"><rect class="sl-on" width="10" height="10" /></svg>Slot the default name tunes</li>
+          <li><svg class="swatch" viewBox="0 0 10 10" aria-hidden="true"><rect class="past-edge" width="10" height="10" /></svg>Past the band edge (dashed)</li>
+        </ul>
+        <p class="field-hint" id="outlier-key" style="margin: 0 0 0.6rem">
+          <mark class="outlier">High<span class="outlier-dir" aria-hidden="true">↑</span></mark> /
+          <mark class="outlier">Low<span class="outlier-dir" aria-hidden="true">↓</span></mark> /
+          <mark class="outlier">Uncommon<span class="outlier-dir" aria-hidden="true">◆</span></mark>
+          Outlier: a span, slot pitch or slot count far above (↑) or below (↓) the other regions'. That
+          means outside 1.5 × the interquartile range on a log scale, and never closer to the median than
+          double or half. ◆ marks a region rule that fewer than a quarter of regions use. Hover a marked
+          value for the median or count.
+        </p>
+        <div class="scroll-box" tabindex="0" role="region" aria-label="Band space by region, scrollable table" aria-describedby="outlier-key">
+          <table class="data" id="region-table">
+            <thead>
+              <tr>
+                <th scope="col" class="txt">Region</th>
+                <th scope="col">Band (MHz)</th>
+                <th scope="col">Span</th>
+                <th scope="col" class="txt">Default preset</th>
+                <th scope="col">Slot pitch</th>
+                <th scope="col">Slots</th>
+                <th scope="col" class="txt">Region rule</th>
+                <th scope="col">Default slot</th>
+                <th scope="col">Centre (MHz)</th>
+                <th scope="col" class="txt">Layout <span class="optional">(band, not to scale across rows)</span></th>
+              </tr>
+            </thead>
+            <tbody id="region-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      </div>
+
+      <div id="view-slots" role="tabpanel" aria-labelledby="tab-slots" hidden>
+      <!-- ============================ EXPLORER ============================ -->
+      <div class="calculator-grid" id="explorer">
+        <section style="margin-top: 0" aria-labelledby="settings-h">
+          <h2 id="settings-h">LoRa settings</h2>
+
+          <div class="field">
+            <label for="region">Region
+              <select id="region" aria-describedby="region-hint"></select>
+            </label>
+            <span class="field-hint" id="region-hint"></span>
+          </div>
+
+          <p class="group-label" id="modem-label">Modem</p>
+          <div class="view-switch" role="group" aria-labelledby="modem-label">
+            <button type="button" class="view-switch-btn active" id="mode-preset" aria-pressed="true">Preset</button>
+            <button type="button" class="view-switch-btn" id="mode-custom" aria-pressed="false">Custom bandwidth</button>
+          </div>
+
+          <div class="field" id="preset-field">
+            <label for="preset">Modem preset
+              <select id="preset" aria-describedby="preset-hint"></select>
+            </label>
+            <span class="field-hint" id="preset-hint">Only the presets this region allows.</span>
+          </div>
+
+          <div class="field" id="bw-field" hidden>
+            <label for="bw">Bandwidth <span class="optional">(<span class="mono">bandwidth</span> code)</span>
+              <select id="bw" aria-describedby="bw-hint"></select>
+            </label>
+            <span class="field-hint" id="bw-hint"></span>
+          </div>
+
+          <p class="group-label" id="name-label">Primary channel name</p>
+          <div class="view-switch" role="group" aria-labelledby="name-label">
+            <button type="button" class="view-switch-btn active" id="name-default" aria-pressed="true">Default name</button>
+            <button type="button" class="view-switch-btn" id="name-custom" aria-pressed="false">Custom name</button>
+          </div>
+          <div class="field">
+            <label for="channel-name">Channel name
+              <input id="channel-name" type="text" autocomplete="off" spellcheck="false" maxlength="11" aria-describedby="name-hint name-status" />
+            </label>
+            <span class="field-hint" id="name-hint"></span>
+            <div class="status" id="name-status" role="status" aria-live="polite"></div>
+          </div>
+
+          <div class="two-col-fields">
+            <div class="field">
+              <label for="pin">Frequency slot pin <span class="optional">(<span class="mono">channel_num</span>, 0 = none)</span>
+                <input id="pin" type="number" inputmode="numeric" min="0" step="1" value="0" aria-describedby="pin-status" />
+              </label>
+              <div class="status" id="pin-status" role="status"></div>
+            </div>
+            <div class="field">
+              <label for="override">Override frequency <span class="optional">(MHz, 0 = off)</span>
+                <input id="override" type="number" inputmode="decimal" min="0" step="any" value="0" />
+              </label>
+            </div>
+          </div>
+          <div class="field">
+            <label for="offset">Frequency offset <span class="optional">(MHz, <span class="mono">frequency_offset</span>)</span>
+              <input id="offset" type="number" inputmode="decimal" step="any" value="0" />
+            </label>
+          </div>
+          <button type="button" class="action-btn" id="reset-btn">Reset settings</button>
+        </section>
+
+        <section style="margin-top: 0" aria-labelledby="result-h">
+          <h2 id="result-h">Tuned slot</h2>
+          <p class="sr-only" id="live-summary" role="status" aria-live="polite"></p>
+          <div class="results">
+            <div class="result result-primary">
+              <span class="result-label">Frequency slot</span>
+              <span class="result-value" id="r-slot">–</span>
+            </div>
+            <div class="result result-primary">
+              <span class="result-label">Tuned frequency</span>
+              <span class="result-value" id="r-freq">–</span>
+            </div>
+            <div class="result">
+              <span class="result-label">Decided by</span>
+              <span class="result-value" id="r-rule" style="font-size: 1rem">–</span>
+            </div>
+            <div class="result">
+              <span class="result-label">Slots in band <span class="optional">(at this bandwidth)</span></span>
+              <span class="result-value" id="r-count">–</span>
+            </div>
+            <div class="result">
+              <span class="result-label">Signal bandwidth</span>
+              <span class="result-value" id="r-bw">–</span>
+            </div>
+            <div class="result">
+              <span class="result-label">Slot pitch <span class="optional">(padding + signal + padding + spacing)</span></span>
+              <span class="result-value" id="r-pitch">–</span>
+            </div>
+            <div class="result">
+              <span class="result-label">Default name, unpinned, tunes</span>
+              <span class="result-value" id="r-default">–</span>
+            </div>
+            <div class="result">
+              <span class="result-label"><span class="mono">uses_default_frequency_slot</span></span>
+              <span class="result-value" id="r-flag">–</span>
+            </div>
+          </div>
+          <div class="status error" id="result-warn" role="status"></div>
+        </section>
+      </div>
+
+      <section aria-labelledby="ladder-h">
+        <div class="section-header">
+          <h2 id="ladder-h">Order of precedence</h2>
+          <span class="field-hint">First match wins. Each line shows whether it decided, was passed over, or was never reached.</span>
+        </div>
+        <ol class="ladder" id="ladder"></ol>
+      </section>
+
+      <section aria-labelledby="plot-h">
+        <div class="section-header">
+          <h2 id="plot-h">Slots in <span id="plot-region"></span></h2>
+          <span class="field-hint">Hover or tap a slot for its edges; click one to pin it.</span>
+        </div>
+        <h3 id="anatomy-h">One slot and its neighbour, to scale</h3>
+        <div class="chart-scroll"><svg id="anatomy" role="img" aria-labelledby="anatomy-desc" style="display:block;width:100%;height:auto;max-width:60rem"></svg></div>
+        <p class="field-hint" id="anatomy-desc"></p>
+
+        <h3 style="margin-top: 1rem">The whole band</h3>
+        <ul class="legend">
+          <li><svg class="swatch" viewBox="0 0 10 10" aria-hidden="true"><rect class="band-bg" x="0.5" y="0.5" width="9" height="9" /></svg>Region band (bare band between allocations is spacing)</li>
+          <li><svg class="swatch" viewBox="0 0 10 10" aria-hidden="true"><rect class="sl" width="10" height="10" /></svg>Slot signal</li>
+          <li><svg class="swatch" viewBox="0 0 10 10" aria-hidden="true"><defs><pattern id="hatch-key2" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line class="hatch-line" x1="0" y1="0" x2="0" y2="4" /></pattern></defs><rect width="10" height="10" fill="url(#hatch-key2)" /></svg>Padding</li>
+          <li><svg class="swatch" viewBox="0 0 10 10" aria-hidden="true"><rect class="sl-on" width="10" height="10" /></svg>Tuned slot</li>
+          <li><svg class="swatch" viewBox="0 0 10 10" aria-hidden="true"><rect class="past-edge" width="10" height="10" /></svg>Past the band edge (dashed)</li>
+        </ul>
+        <div class="plot" id="plot">
+          <div class="chart-scroll"><svg id="plot-svg" role="img" aria-labelledby="plot-desc"></svg></div>
+          <div class="tip" id="tip" aria-hidden="true"></div>
+        </div>
+        <p class="sr-only" id="plot-desc"></p>
+        <p class="field-hint" id="plot-note"></p>
+
+        <h3 id="slot-table-h" style="margin-top: 1rem">Slots</h3>
+        <div class="scroll-box tall" tabindex="0" role="region" aria-labelledby="slot-table-h">
+          <table class="data" id="slot-table">
+            <thead>
+              <tr>
+                <th scope="col">Slot</th>
+                <th scope="col" class="alloc-col">Allocation low (MHz)</th>
+                <th scope="col">Signal low (MHz)</th>
+                <th scope="col">Centre (MHz)</th>
+                <th scope="col">Signal high (MHz)</th>
+                <th scope="col" class="alloc-col">Allocation high (MHz)</th>
+                <th scope="col" class="txt">Notes</th>
+              </tr>
+            </thead>
+            <tbody id="slot-tbody"></tbody>
+          </table>
+        </div>
+        <p class="field-hint" id="slot-table-note"></p>
+      </section>
+      </div>
+
+      <section class="formulas-section">
+        <h2>How a slot is chosen</h2>
+        <p class="formula-note">
+          <span>slots = round((freqEnd − freqStart + spacing) / (spacing + 2·padding + bw))</span>
+          <span>allocation = padding + bw + padding; slot pitch = allocation + spacing</span>
+          <span>centre(n) = freqStart + bw/2 + padding + (n − 1)·(spacing + 2·padding + bw) + frequency_offset</span>
+          <span>name hash = djb2(name bytes) mod slots + 1, where djb2 starts at 5381 and does h = h·33 + byte</span>
+        </p>
+        <ul class="note-list" style="margin-top: 1rem">
+          <li>
+            <strong>Padding</strong> sits inside each slot's allocation, either side of the signal, so the
+            signal is centred in the allocation. <strong>Spacing</strong> is bare band between one
+            allocation and the next. The band starts on an allocation's edge and the spacing is counted
+            after it, which is why the slot count adds one spacing to the span. In EU_866 each 200 kHz
+            allocation is 37.5 kHz padding, 125 kHz signal and 37.5 kHz padding, and 400 kHz of spacing
+            separates them, giving centres at 865.7, 866.3, 866.9 and 867.5 MHz.
+          </li>
+          <li>
+            The slot count is worked in single-precision floats, as the radio does it, so a count near a
+            rounding edge matches the device. Frequencies are shown exact; the radio's float lands within
+            a fraction of a kHz of them.
+          </li>
+          <li>
+            A custom channel name never chooses the rule. It is only the string the last rule hashes.
+            Where the region names a slot, the name is ignored.
+          </li>
+          <li>
+            A region slot is a default, not the only slot: a pin beats it. A pin beyond the slot count is
+            not a pin; the config clamp stores 0, so the slot keeps following the name.
+          </li>
+          <li>
+            A blank channel name is the default name: the preset's display name, or
+            <span class="mono">Custom</span> with a custom bandwidth.
+          </li>
+          <li>
+            On wide-LoRa regions (2.4 GHz) the 125/250/500 kHz presets run at 406.25/812.5/1625 kHz.
+            A custom bandwidth wider than the band falls back to the region default preset's bandwidth.
+          </li>
+          <li>
+            <span class="mono">UNSET</span> has no band: the radio stays silent, and the resolver returns slot 1.
+          </li>
+        </ul>
+      </section>
+    </main>
+
+    <footer class="page-footer">
+      Last updated: <time datetime="2026-11-18">18 November 2026</time>
+    </footer>
+
+
+    <!-- ============================================================
+       JAVASCRIPT - Theme system (do not modify) + calculator logic
+       ============================================================ -->
+    <script>
+      (function () {
+        // ==================== THEME SYSTEM (DO NOT MODIFY) ====================
+        var toggleThemeButton = document.getElementById("toggle-theme-btn");
+        var attributionBlock = document.getElementById("attribution-block");
+        var toggleAttributionButton = document.getElementById(
+          "toggle-attribution-btn",
+        );
+
+        var THEME_STORAGE_KEY = "nomdetom-theme-mode";
+        var autoThemeMediaQuery = window.matchMedia
+          ? window.matchMedia("(prefers-color-scheme: dark)")
+          : null;
+        var themeMode = "auto";
+
+        function capitalizeWord(value) {
+          return value.charAt(0).toUpperCase() + value.slice(1);
+        }
+
+        function getStoredThemeMode() {
+          var stored = localStorage.getItem(THEME_STORAGE_KEY);
+          if (stored === "light" || stored === "dark" || stored === "auto") {
+            return stored;
+          }
+          return "auto";
+        }
+
+        function getResolvedTheme(mode) {
+          if (mode === "auto") {
+            return autoThemeMediaQuery && autoThemeMediaQuery.matches
+              ? "dark"
+              : "light";
+          }
+          return mode === "dark" ? "dark" : "light";
+        }
+
+        function getNextThemeMode(mode) {
+          if (mode === "light") return "dark";
+          if (mode === "dark") return "auto";
+          return "light";
+        }
+
+        function updateThemeButton(mode) {
+          toggleThemeButton.textContent = "Theme: " + capitalizeWord(mode);
+          toggleThemeButton.setAttribute(
+            "aria-label",
+            "Theme mode " + mode + ". Activate to switch mode.",
+          );
+        }
+
+        function applyThemeMode(mode, shouldPersist) {
+          themeMode =
+            mode === "light" || mode === "dark" || mode === "auto"
+              ? mode
+              : "auto";
+          var resolved = getResolvedTheme(themeMode);
+          document.documentElement.setAttribute("data-theme", resolved);
+          toggleThemeButton.setAttribute(
+            "aria-pressed",
+            themeMode === "dark" ? "true" : "false",
+          );
+          updateThemeButton(themeMode);
+
+          if (shouldPersist) {
+            localStorage.setItem(THEME_STORAGE_KEY, themeMode);
+          }
+        }
+
+        toggleThemeButton.addEventListener("click", function () {
+          applyThemeMode(getNextThemeMode(themeMode), true);
+        });
+
+        if (autoThemeMediaQuery) {
+          if (autoThemeMediaQuery.addEventListener) {
+            autoThemeMediaQuery.addEventListener("change", function () {
+              if (themeMode === "auto") {
+                applyThemeMode("auto", false);
+              }
+            });
+          } else if (autoThemeMediaQuery.addListener) {
+            autoThemeMediaQuery.addListener(function () {
+              if (themeMode === "auto") {
+                applyThemeMode("auto", false);
+              }
+            });
+          }
+        }
+
+        // ==================== ATTRIBUTION TOGGLE (DO NOT MODIFY) ====================
+        toggleAttributionButton.addEventListener("click", function () {
+          var isHidden = attributionBlock.hasAttribute("hidden");
+          if (isHidden) {
+            attributionBlock.removeAttribute("hidden");
+            toggleAttributionButton.textContent = "Hide attribution";
+            toggleAttributionButton.setAttribute("aria-expanded", "true");
+          } else {
+            attributionBlock.setAttribute("hidden", "hidden");
+            toggleAttributionButton.textContent = "Show attribution";
+            toggleAttributionButton.setAttribute("aria-expanded", "false");
+          }
+        });
+
+        // ==================== FREQUENCY SLOT EXPLORER ====================
+        // Every quantity goes through Math.fround so counts and centres land where the
+        // device's single-precision arithmetic puts them.
+        var F = Math.fround;
+
+        // [display name, bandwidth kHz, wide-LoRa bandwidth kHz or null if never widened]
+        var PRESETS = {
+          LONG_FAST: ["LongFast", 250, 812.5],
+          LONG_SLOW: ["LongSlow", 125, 406.25],
+          LONG_MODERATE: ["LongMod", 125, 406.25],
+          LONG_TURBO: ["LongTurbo", 500, 1625],
+          MEDIUM_SLOW: ["MediumSlow", 250, 812.5],
+          MEDIUM_FAST: ["MediumFast", 250, 812.5],
+          MEDIUM_TURBO: ["MediumTurbo", 500, 1625],
+          SHORT_SLOW: ["ShortSlow", 250, 812.5],
+          SHORT_FAST: ["ShortFast", 250, 812.5],
+          SHORT_TURBO: ["ShortTurbo", 500, 1625],
+          LITE_FAST: ["LiteFast", 125, null],
+          LITE_SLOW: ["LiteSlow", 125, null],
+          NARROW_FAST: ["NarrowFast", 62.5, null],
+          NARROW_SLOW: ["NarrowSlow", 62.5, null],
+          TINY_FAST: ["TinyFast", 15.6, null],
+          TINY_SLOW: ["TinySlow", 15.6, null],
+        };
+
+        var STD = ["LONG_FAST", "LONG_SLOW", "MEDIUM_SLOW", "MEDIUM_FAST", "SHORT_SLOW", "SHORT_FAST",
+          "LONG_MODERATE", "SHORT_TURBO", "LONG_TURBO", "MEDIUM_TURBO"];
+        var PROFILES = {
+          STD: { presets: STD, spacing: 0, padding: 0 },
+          EU868: { presets: ["LONG_FAST", "LONG_SLOW", "MEDIUM_SLOW", "MEDIUM_FAST", "SHORT_SLOW", "SHORT_FAST", "LONG_MODERATE"], spacing: 0, padding: 0 },
+          UNDEF: { presets: ["LONG_FAST"], spacing: 0, padding: 0 },
+          LITE: { presets: ["LITE_FAST", "LITE_SLOW"], spacing: 0.4, padding: 0.0375 },
+          NARROW: { presets: ["NARROW_FAST", "NARROW_SLOW"], spacing: 0, padding: 0.0104 },
+          HAM_20KHZ: { presets: ["TINY_FAST", "TINY_SLOW"], spacing: 0, padding: 0.0022 },
+          HAM_100KHZ: { presets: ["NARROW_FAST", "NARROW_SLOW"], spacing: 0, padding: 0.01875 },
+        };
+
+        // [code, start MHz, end MHz, profile, default preset, region slot rule, wide LoRa, description]
+        var REGIONS = [
+          ["US", 902, 928, "STD", "LONG_FAST", 0, false, "United States"],
+          ["EU_433", 433, 434, "STD", "LONG_FAST", 0, false, "Europe 433 MHz"],
+          ["EU_868", 869.4, 869.65, "EU868", "LONG_FAST", 0, false, "Europe 868 MHz"],
+          ["EU_866", 865.6, 867.6, "LITE", "LITE_FAST", 0, false, "Europe 866 MHz (Lite)"],
+          ["EU_N_868", 869.4, 869.65, "NARROW", "NARROW_SLOW", 1, false, "Europe 868 MHz (Narrow)"],
+          ["CN", 470, 510, "STD", "LONG_FAST", 0, false, "China"],
+          ["JP", 920.5, 923.5, "STD", "LONG_FAST", 0, false, "Japan"],
+          ["ANZ", 915, 928, "STD", "LONG_FAST", 0, false, "Australia / New Zealand"],
+          ["ANZ_433", 433.05, 434.79, "STD", "LONG_FAST", 0, false, "Australia / New Zealand 433 MHz"],
+          ["RU", 868.7, 869.2, "STD", "LONG_FAST", 0, false, "Russia"],
+          ["KR", 920, 923, "STD", "LONG_FAST", 0, false, "Korea"],
+          ["TW", 920, 925, "STD", "LONG_FAST", 0, false, "Taiwan"],
+          ["IN", 865, 867, "STD", "LONG_FAST", 0, false, "India"],
+          ["NZ_865", 864, 868, "STD", "LONG_FAST", 0, false, "New Zealand 865 MHz"],
+          ["TH", 920, 925, "STD", "LONG_FAST", 0, false, "Thailand"],
+          ["UA_433", 433, 434.7, "STD", "LONG_FAST", 0, false, "Ukraine 433 MHz"],
+          ["MY_433", 433, 435, "STD", "LONG_FAST", 0, false, "Malaysia 433 MHz"],
+          ["MY_919", 919, 924, "STD", "LONG_FAST", 0, false, "Malaysia 919 MHz"],
+          ["SG_923", 917, 925, "STD", "LONG_FAST", 0, false, "Singapore"],
+          ["PH_433", 433, 434.7, "STD", "LONG_FAST", 0, false, "Philippines 433 MHz"],
+          ["PH_868", 868, 869.4, "STD", "LONG_FAST", 0, false, "Philippines 868 MHz"],
+          ["PH_915", 915, 918, "STD", "LONG_FAST", 0, false, "Philippines 915 MHz"],
+          ["KZ_433", 433.075, 434.775, "STD", "LONG_FAST", 0, false, "Kazakhstan 433 MHz"],
+          ["KZ_863", 863, 868, "STD", "LONG_FAST", 0, false, "Kazakhstan 863 MHz"],
+          ["NP_865", 865, 868, "STD", "LONG_FAST", 0, false, "Nepal"],
+          ["BR_902", 902, 907.5, "STD", "LONG_FAST", 0, false, "Brazil 902 MHz"],
+          ["ITU1_2M", 144, 146, "HAM_20KHZ", "TINY_FAST", 26, false, "Amateur 2 m, ITU Region 1"],
+          ["ITU2_2M", 144, 148, "HAM_20KHZ", "TINY_FAST", 51, false, "Amateur 2 m, ITU Region 2"],
+          ["ITU3_2M", 144, 148, "HAM_20KHZ", "TINY_FAST", 33, false, "Amateur 2 m, ITU Region 3"],
+          ["ITU2_125CM", 220, 225, "HAM_100KHZ", "NARROW_SLOW", 37, false, "Amateur 1.25 m, ITU Region 2"],
+          ["ITU1_70CM", 430, 440, "HAM_100KHZ", "NARROW_SLOW", 37, false, "Amateur 70 cm, ITU Region 1"],
+          ["ITU2_70CM", 420, 450, "HAM_100KHZ", "NARROW_SLOW", 137, false, "Amateur 70 cm, ITU Region 2"],
+          ["ITU3_70CM", 430, 450, "HAM_100KHZ", "NARROW_SLOW", 37, false, "Amateur 70 cm, ITU Region 3"],
+          ["LORA_24", 2400, 2483.5, "STD", "LONG_FAST", 0, true, "2.4 GHz worldwide"],
+          ["UNSET", 902, 928, "UNDEF", "LONG_FAST", 0, false, "No region set (radio silent)"],
+        ].map(function (r) {
+          return { code: r[0], start: r[1], end: r[2], profile: PROFILES[r[3]], profileName: r[3],
+            defaultPreset: r[4], overrideSlot: r[5], wide: r[6], label: r[7] };
+        });
+
+        // bandwidth codes as config.lora.bandwidth stores them
+        var BW_CODES = [
+          [0, "0 — unset (runs as 250 kHz)"], [8, "8 — 7.8 kHz"], [10, "10 — 10.4 kHz"], [16, "16 — 15.6 kHz"],
+          [21, "21 — 20.8 kHz"], [31, "31 — 31.25 kHz"], [42, "42 — 41.7 kHz"], [62, "62 — 62.5 kHz"],
+          [125, "125 — 125 kHz"], [250, "250 — 250 kHz"], [500, "500 — 500 kHz"],
+          [200, "200 — 203.125 kHz (2.4 GHz)"], [400, "400 — 406.25 kHz (2.4 GHz)"],
+          [800, "800 — 812.5 kHz (2.4 GHz)"], [1600, "1600 — 1625 kHz (2.4 GHz)"],
+        ];
+        var BW_MAP = { 8: 7.8, 10: 10.4, 16: 15.6, 21: 20.8, 31: 31.25, 42: 41.7, 62: 62.5,
+          200: 203.125, 400: 406.25, 800: 812.5, 1600: 1625 };
+
+        function bwCodeToKHz(code) {
+          return BW_MAP.hasOwnProperty(code) ? BW_MAP[code] : code;
+        }
+
+        function bwKHzToCode(k) {
+          for (var c in BW_MAP) {
+            if (Math.abs(BW_MAP[c] - k) < 0.011) return Number(c);
+          }
+          return Math.floor(k + 0.5);
+        }
+
+        function presetBw(key, wide) {
+          var p = PRESETS[key];
+          return wide && p[2] !== null ? p[2] : p[1];
+        }
+
+        function djb2(str) {
+          var bytes = new TextEncoder().encode(str);
+          var h = 5381;
+          for (var i = 0; i < bytes.length; i++) h = (Math.imul(h, 33) + bytes[i]) >>> 0;
+          return h;
+        }
+
+        // Truncate to the 11 bytes a channel name can hold, never splitting a character.
+        function clipName(str) {
+          var out = "";
+          var used = 0;
+          for (var ch of str) {
+            var n = new TextEncoder().encode(ch).length;
+            if (used + n > 11) break;
+            out += ch;
+            used += n;
+          }
+          return out;
+        }
+
+        function formatMHz(v, dp) {
+          return Number(v.toFixed(7)).toFixed(dp === undefined ? 4 : dp);
+        }
+
+        function formatKHz(k) {
+          return (Math.round(k * 1000) / 1000).toString() + " kHz";
+        }
+
+        // The band geometry for a region at a given LoRa config: bandwidth, slot width, count.
+        function geometry(region, cfg) {
+          var pr = region.profile;
+          var edges = F(F(pr.spacing) + F(F(pr.padding) * 2));
+          var span = F(F(region.end) - F(region.start));
+          var bw;
+          var fellBack = false;
+          if (cfg.usePreset) {
+            bw = presetBw(cfg.preset, region.wide);
+          } else {
+            bw = bwCodeToKHz(cfg.bwCode);
+            if (bw <= 0) bw = 250;
+            if (span < F(edges + F(F(bw) / 1000))) {
+              bw = bwCodeToKHz(bwKHzToCode(presetBw(region.defaultPreset, region.wide)));
+              fellBack = true;
+            }
+          }
+          var slotW = F(edges + F(F(bw) / 1000));
+          var count = region.code === "UNSET" ? 0 : Math.round(F(F(span + F(pr.spacing)) / slotW));
+          return { bw: bw, slotW: slotW, count: count, fellBack: fellBack };
+        }
+
+        // Exact arithmetic: the radio's float32 lands within a fraction of a kHz, and printing that noise
+        // (866.2999 for 866.3) misleads more than it informs.
+        function centreOf(region, geo, slot, offset) {
+          var pr = region.profile;
+          var pitch = pr.spacing + 2 * pr.padding + geo.bw / 1000;
+          return region.start + geo.bw / 2000 + pr.padding + (slot - 1) * pitch + (offset || 0);
+        }
+
+        function presetName(cfg) {
+          return cfg.usePreset ? PRESETS[cfg.preset][0] : "Custom";
+        }
+
+        // The proposed resolver, rule by rule. Every rule reports its own fate so the page
+        // can show the whole ladder, not only the winner.
+        function resolve(region, cfg) {
+          var geo = geometry(region, cfg);
+          var n = geo.count;
+          var defaultName = presetName(cfg);
+          var name = cfg.name ? cfg.name : defaultName;
+          var steps = [];
+          var winner = null;
+          var slot = null;
+
+          function step(id, title, applies, detail, outcome) {
+            var st = { id: id, title: title, detail: detail };
+            if (winner !== null) st.state = "unreached";
+            else if (applies) { st.state = "win"; winner = id; slot = outcome; }
+            else st.state = "skip";
+            steps.push(st);
+          }
+
+          var ov = cfg.override;
+          step(0, "Override frequency", ov !== 0,
+            ov !== 0 ? "Tunes " + formatMHz(ov) + " MHz plus the offset; no slot at all."
+              : "Off (0), so a slot is chosen.", null);
+
+          var pin = cfg.pin;
+          var pinDetail;
+          if (pin === 0) pinDetail = "No pin (0).";
+          else if (pin <= n) pinDetail = "Pinned to slot " + pin + ", inside 1–" + n + ".";
+          else pinDetail = "Slot " + pin + " is past the " + n + " slots here, so it is not a pin: the clamp stores 0.";
+          step(1, "Pinned slot (channel_num)", pin > 0 && pin <= n, pinDetail, pin);
+
+          var os = region.overrideSlot;
+          var osDetail;
+          if (os > 0 && os <= n) osDetail = region.code + " names slot " + os + "; the channel name is ignored.";
+          else if (os > 0) osDetail = region.code + " names slot " + os + ", but only " + n + " slots fit at this bandwidth.";
+          else osDetail = region.code + " names no slot.";
+          step(2, "Region slot", os > 0 && os <= n, osDetail, os);
+
+          step(3, "No band (slot count 0)", n === 0,
+            n === 0 ? "No slots to choose from, so slot 1." : n + " slots, so this does not apply.", 1);
+
+          var ph = (djb2(defaultName) % Math.max(n, 1)) + 1;
+          step(4, "Preset name hash", os === -1,
+            n === 0 ? "No slots to hash into."
+              : os === -1 ? "Hash of “" + defaultName + "” picks slot " + ph + "."
+              : "Only for a region whose rule is −1; " + region.code + " is " + os + ".", ph);
+
+          var nh = (djb2(name) % Math.max(n, 1)) + 1;
+          step(5, "Channel name hash", true,
+            n === 0 ? "No slots to hash into."
+              : "djb2(“" + name + "”) = " + djb2(name) + ", mod " + n + " + 1 = slot " + nh + ".", nh);
+
+          var freq;
+          if (winner === 0) freq = F(F(ov) + F(cfg.offset));
+          else freq = centreOf(region, geo, slot, cfg.offset);
+
+          // What an unpinned node with the default name tunes here: the region slot if it fits, else the hash
+          var dh = (djb2(defaultName) % Math.max(n, 1)) + 1;
+          var defaultSlot = os > 0 && os <= n ? os : n === 0 ? 1 : dh;
+
+          return { geo: geo, steps: steps, winner: winner, slot: slot, freq: freq, name: name,
+            defaultName: defaultName, nameSlot: nh, defaultNameSlot: dh, defaultSlot: defaultSlot };
+        }
+
+        // uses_default_frequency_slot: unpinned, or pinned to what the unpinned rule picks anyway
+        function usesDefaultSlot(region, cfg) {
+          if (cfg.override !== 0) return false;
+          if (cfg.pin === 0) return true;
+          var n = geometry(region, cfg).count;
+          if (cfg.pin > n) return true; // the clamp clears the pin
+          var unpinned = Object.assign({}, cfg, { pin: 0 });
+          return cfg.pin === resolve(region, unpinned).slot;
+        }
+
+        // ---------------- DOM ----------------
+        var $ = function (id) { return document.getElementById(id); };
+        var SVGNS = "http://www.w3.org/2000/svg";
+        var state = { region: "US", usePreset: true, preset: "LONG_FAST", bwCode: 250,
+          customName: false, name: "", pin: 0, override: 0, offset: 0 };
+
+        function regionByCode(code) {
+          for (var i = 0; i < REGIONS.length; i++) if (REGIONS[i].code === code) return REGIONS[i];
+          return REGIONS[0];
+        }
+
+        function el(tag, attrs, text) {
+          var e = document.createElement(tag);
+          if (attrs) for (var k in attrs) e.setAttribute(k, attrs[k]);
+          if (text !== undefined) e.textContent = text;
+          return e;
+        }
+
+        function svgEl(tag, attrs) {
+          var e = document.createElementNS(SVGNS, tag);
+          for (var k in attrs) e.setAttribute(k, attrs[k]);
+          return e;
+        }
+
+        function ruleKind(region) {
+          return region.overrideSlot > 0 ? "slot" : region.overrideSlot === -1 ? "preset" : "name";
+        }
+
+        function ruleText(region) {
+          if (region.overrideSlot > 0) return "Slot " + region.overrideSlot + " unless pinned";
+          if (region.overrideSlot === -1) return "Preset name hash";
+          return "Channel name hash";
+        }
+
+        // A signal that reaches past either band edge (centre c, in MHz)
+        function isPast(region, geo, c) {
+          var half = geo.bw / 2000;
+          return c + half > region.end + 1e-6 || c - half < region.start - 1e-6;
+        }
+
+        // A one-row strip: the band, each slot, the default slot in accent.
+        function buildStrip(region, geo, slot) {
+          var W = 200, H = 18;
+          var svg = svgEl("svg", { class: "strip", viewBox: "0 0 " + W + " " + H, preserveAspectRatio: "none", "aria-hidden": "true" });
+          if (region.code === "UNSET") return svg;
+          var lo = region.start, hi = region.end;
+          if (geo.count > 0) {
+            hi = Math.max(hi, centreOf(region, geo, geo.count, 0) + geo.bw / 2000);
+          }
+          var sx = function (f) { return ((f - lo) / (hi - lo)) * W; };
+          svg.appendChild(svgEl("rect", { class: "band-bg", x: 0.5, y: 0.5, width: sx(region.end) - 1, height: H - 1 }));
+          if (geo.count > 0) {
+            var drawEach = geo.count <= W / 2;
+            if (!drawEach) {
+              svg.appendChild(svgEl("rect", { class: "sl", x: sx(region.start), y: 4, width: sx(region.end) - sx(region.start), height: H - 8 }));
+            }
+            for (var s = 1; s <= geo.count; s++) {
+              if (!drawEach && s !== slot) continue;
+              var c = centreOf(region, geo, s, 0);
+              var x0 = sx(c - geo.bw / 2000), x1 = sx(c + geo.bw / 2000);
+              var w = Math.max(x1 - x0 - (drawEach && geo.count > 1 ? 0.6 : 0), 0.8);
+              var cls = s === slot ? "sl-on" : isPast(region, geo, c) ? "past-edge" : "sl";
+              svg.appendChild(svgEl("rect", { class: cls, x: x0, y: s === slot ? 1 : 4, width: Math.max(w, s === slot ? 2 : 0.8), height: s === slot ? H - 2 : H - 8 }));
+            }
+          }
+          return svg;
+        }
+
+        function quantile(sorted, q) {
+          var pos = (sorted.length - 1) * q, lo = Math.floor(pos), hi = Math.ceil(pos);
+          return sorted[lo] + (sorted[hi] - sorted[lo]) * (pos - lo);
+        }
+
+        // +1 / -1 / 0 per value: Tukey fences on log10, widened to at least a factor of two so a column
+        // where nearly every region agrees (slot pitch) flags only the regions that really differ.
+        function outlierFlags(values) {
+          var logs = values.map(function (v) { return v > 0 ? Math.log10(v) : null; });
+          var sorted = logs.filter(function (l) { return l !== null; }).sort(function (a, b) { return a - b; });
+          var q1 = quantile(sorted, 0.25), q3 = quantile(sorted, 0.75);
+          var fence = Math.max(1.5 * (q3 - q1), Math.log10(2));
+          var raw = values.filter(function (v) { return v > 0; }).sort(function (a, b) { return a - b; });
+          return {
+            median: quantile(raw, 0.5),
+            flags: logs.map(function (l) {
+              if (l === null) return 0;
+              return l > q3 + fence ? 1 : l < q1 - fence ? -1 : 0;
+            }),
+          };
+        }
+
+        function outlierCell(text, flag, what, median, fmt) {
+          var td = el("td");
+          if (!flag) {
+            td.textContent = text;
+            return td;
+          }
+          var m = el("mark", { class: "outlier", title: (flag > 0 ? "High " : "Low ") + what + "; median " + fmt(median) }, text);
+          m.appendChild(el("span", { class: "outlier-dir", "aria-hidden": "true" }, flag > 0 ? "↑" : "↓"));
+          m.appendChild(el("span", { class: "sr-only" }, (flag > 0 ? ", unusually high" : ", unusually low") + "; median " + fmt(median)));
+          td.appendChild(m);
+          return td;
+        }
+
+        // A pointer click anywhere on the row opens the region; the row's button stays the keyboard route.
+        // Selecting text in the row does not count as a click.
+        function rowOpens(tr, code) {
+          tr.classList.add("row-link");
+          tr.addEventListener("click", function (e) {
+            if (e.target.closest("button, a, mark, summary")) return;
+            // a text selection inside this row means the user is copying, not navigating
+            var sel = window.getSelection ? window.getSelection() : null;
+            if (sel && !sel.isCollapsed && tr.contains(sel.anchorNode)) return;
+            openRegion(code);
+          });
+        }
+
+        function buildRegionTable() {
+          var tb = $("region-tbody");
+          tb.textContent = "";
+          var real = REGIONS.filter(function (r) { return r.code !== "UNSET"; });
+          var resolved = {};
+          REGIONS.forEach(function (region) {
+            resolved[region.code] = resolve(region, { usePreset: true, preset: region.defaultPreset, bwCode: 0, name: "", pin: 0, override: 0, offset: 0 });
+          });
+          // UNSET is no band, so it neither sets nor gets an outlier mark
+          var spanO = outlierFlags(real.map(function (r) { return r.end - r.start; }));
+          var widthO = outlierFlags(real.map(function (r) { return resolved[r.code].geo.slotW; }));
+          var countO = outlierFlags(real.map(function (r) { return resolved[r.code].geo.count; }));
+          // a rule kind held by under a quarter of the regions is marked uncommon
+          var ruleCount = {};
+          real.forEach(function (r) { ruleCount[ruleKind(r)] = (ruleCount[ruleKind(r)] || 0) + 1; });
+          var kHz = function (mhz) { return mhz >= 1 ? trimNum(mhz) + " MHz" : formatKHz(mhz * 1000); };
+          REGIONS.forEach(function (region) {
+            var r = resolved[region.code];
+            var ri = real.indexOf(region);
+            var flag = function (o) { return ri < 0 ? 0 : o.flags[ri]; };
+            var tr = el("tr", { "data-code": region.code });
+            var th = el("th", { scope: "row", class: "txt" });
+            var btn = el("button", { type: "button", class: "region-btn", "aria-label": "Explore " + region.code + ", " + region.label }, region.code);
+            btn.addEventListener("click", function () { openRegion(region.code); });
+            rowOpens(tr, region.code);
+            th.appendChild(btn);
+            th.appendChild(el("span", { class: "field-hint", style: "display:block" }, region.label));
+            tr.appendChild(th);
+            var unset = region.code === "UNSET";
+            tr.appendChild(el("td", null, unset ? "No band" : formatMHz(region.start, 3) + "–" + formatMHz(region.end, 3)));
+            tr.appendChild(unset ? el("td", null, "—") : outlierCell(kHz(region.end - region.start), flag(spanO), "span", spanO.median, kHz));
+            tr.appendChild(el("td", { class: "txt" }, PRESETS[region.defaultPreset][0] + " (" + formatKHz(r.geo.bw) + ")"));
+            tr.appendChild(unset ? el("td", null, "—") : outlierCell(kHz(r.geo.slotW), flag(widthO), "slot pitch", widthO.median, kHz));
+            tr.appendChild(outlierCell(String(r.geo.count), flag(countO), "slot count", countO.median,
+              function (v) { return String(Math.round(v)); }));
+            var ruleTd = el("td", { class: "txt" });
+            if (region.code === "UNSET") ruleTd.textContent = "None (silent)";
+            else if (ruleCount[ruleKind(region)] / real.length < 0.25) {
+              var rm = el("mark", { class: "outlier", title: "Uncommon rule: " + ruleCount[ruleKind(region)] + " of " + real.length + " regions; most hash the channel name" }, ruleText(region));
+              rm.appendChild(el("span", { class: "outlier-dir", "aria-hidden": "true" }, "◆"));
+              rm.appendChild(el("span", { class: "sr-only" }, ", uncommon rule; " + ruleCount[ruleKind(region)] + " of " + real.length + " regions"));
+              ruleTd.appendChild(rm);
+            } else ruleTd.textContent = ruleText(region);
+            tr.appendChild(ruleTd);
+            tr.appendChild(el("td", null, unset ? "—" : String(r.slot)));
+            tr.appendChild(el("td", null, unset ? "—" : formatMHz(r.freq, 4)));
+            var sc = el("td", { class: "txt strip-cell" });
+            sc.appendChild(buildStrip(region, r.geo, region.code === "UNSET" ? null : r.slot));
+            tr.appendChild(sc);
+            tb.appendChild(tr);
+          });
+        }
+
+        function fillRegionSelect() {
+          var sel = $("region");
+          REGIONS.forEach(function (r) {
+            sel.appendChild(el("option", { value: r.code }, r.code + " — " + r.label));
+          });
+        }
+
+        function fillPresetSelect(region) {
+          var sel = $("preset");
+          sel.textContent = "";
+          region.profile.presets.forEach(function (k) {
+            var bw = presetBw(k, region.wide);
+            var label = PRESETS[k][0] + " — " + formatKHz(bw) + (k === region.defaultPreset ? " (region default)" : "");
+            sel.appendChild(el("option", { value: k }, label));
+          });
+          if (region.profile.presets.indexOf(state.preset) < 0) state.preset = region.defaultPreset;
+          sel.value = state.preset;
+        }
+
+        function fillBwSelect() {
+          var sel = $("bw");
+          BW_CODES.forEach(function (b) {
+            sel.appendChild(el("option", { value: String(b[0]) }, b[1]));
+          });
+          sel.value = String(state.bwCode);
+        }
+
+        function setRegion(code, scroll) {
+          state.region = code;
+          $("region").value = code;
+          fillPresetSelect(regionByCode(code));
+          update();
+        }
+
+        function setPressed(onId, offId, on) {
+          $(onId).classList.toggle("active", on);
+          $(onId).setAttribute("aria-pressed", on ? "true" : "false");
+          $(offId).classList.toggle("active", !on);
+          $(offId).setAttribute("aria-pressed", on ? "false" : "true");
+        }
+
+        function readNumber(id, fallback, integer) {
+          var v = parseFloat($(id).value);
+          if (!isFinite(v)) return fallback;
+          if (integer) v = Math.max(0, Math.floor(v));
+          return v;
+        }
+
+        function currentCfg() {
+          return { usePreset: state.usePreset, preset: state.preset, bwCode: state.bwCode,
+            name: state.customName ? clipName(state.name) : "",
+            pin: state.pin, override: state.override, offset: state.offset };
+        }
+
+        var lastRender = null;
+
+        function update() {
+          var region = regionByCode(state.region);
+          var cfg = currentCfg();
+          var r = resolve(region, cfg);
+          var geo = r.geo;
+
+          setPressed("mode-preset", "mode-custom", state.usePreset);
+          $("preset-field").hidden = !state.usePreset;
+          $("bw-field").hidden = state.usePreset;
+          setPressed("name-default", "name-custom", !state.customName);
+
+          $("region-hint").textContent = formatMHz(region.start, 3) + "–" + formatMHz(region.end, 3) + " MHz" +
+            (region.profile.spacing ? ", " + region.profile.spacing * 1000 + " kHz between slots" : "") +
+            (region.profile.padding ? ", " + Math.round(region.profile.padding * 1e5) / 100 + " kHz padding each side" : "") +
+            (region.wide ? ", wide LoRa" : "") + ".";
+
+          $("bw-hint").textContent = geo.fellBack
+            ? "Wider than this band: the radio runs at " + formatKHz(geo.bw) + ", the default preset's bandwidth."
+            : "Runs at " + formatKHz(geo.bw) + ".";
+
+          var nameInput = $("channel-name");
+          nameInput.disabled = !state.customName;
+          if (!state.customName) {
+            nameInput.value = "";
+            nameInput.placeholder = r.defaultName;
+            $("name-hint").textContent = "Blank: the node uses “" + r.defaultName + "”, the " + (state.usePreset ? "preset's display name" : "custom-modem name") + ".";
+          } else {
+            nameInput.placeholder = "Up to 11 bytes";
+            $("name-hint").textContent = "Hashed only when the region names no slot and nothing is pinned. Blank counts as “" + r.defaultName + "”.";
+          }
+          var nameStatus = $("name-status");
+          var clipped = clipName(state.name);
+          if (state.customName && clipped !== state.name) {
+            nameStatus.className = "status error";
+            nameStatus.textContent = "A channel name holds 11 bytes; using “" + clipped + "”.";
+          } else {
+            nameStatus.className = "status";
+            nameStatus.textContent = "";
+          }
+
+          // pin: invalid when past the slot count (the clamp would clear it)
+          var pinBad = state.pin > geo.count && cfg.override === 0;
+          $("pin").setAttribute("aria-invalid", pinBad ? "true" : "false");
+          $("pin-status").className = pinBad ? "status error" : "status";
+          $("pin-status").textContent = pinBad
+            ? (geo.count ? "Slot " + state.pin + " is past the " + geo.count + " slots here, so it is not a pin; the clamp stores 0."
+              : "There are no slots to pin.")
+            : "";
+
+          // results
+          var unset = region.code === "UNSET";
+          var warn = [];
+          var half = geo.bw / 2000;
+          if (unset) {
+            $("r-slot").textContent = "None";
+            $("r-freq").textContent = "None (silent)";
+            $("r-default").textContent = "–";
+          } else {
+            $("r-slot").textContent = r.winner === 0 ? "None" : r.slot + " of " + geo.count;
+            $("r-freq").textContent = formatMHz(r.freq) + " MHz";
+            $("r-default").textContent = "slot " + r.defaultSlot;
+          }
+          var winStep = r.steps[r.winner];
+          $("r-rule").textContent = unset ? "No region" : winStep.id + ". " + winStep.title;
+          $("r-count").textContent = String(geo.count);
+          $("r-bw").textContent = formatKHz(geo.bw);
+          $("r-pitch").textContent = unset ? "–" : formatKHz(geo.slotW * 1000);
+          $("r-flag").textContent = usesDefaultSlot(region, cfg) ? "true" : "false";
+
+          if (unset) warn.push("No region set: the radio does not transmit or receive.");
+          else if (r.winner !== 0 && geo.count > 0) {
+            // r.freq already carries the offset
+            var over = r.freq + half - region.end, under = region.start - (r.freq - half);
+            if (over > 1e-6) warn.push("The tuned signal's top edge is " + formatKHz(over * 1000) + " past the band edge.");
+            if (under > 1e-6) warn.push("The tuned signal's bottom edge is " + formatKHz(under * 1000) + " below the band edge.");
+          } else if (r.winner === 0 && (r.freq < region.start || r.freq > region.end)) {
+            warn.push("The override frequency is outside " + region.code + "'s band.");
+          }
+          $("result-warn").textContent = warn.join(" ");
+          announce(unset ? "No region set; radio silent."
+            : (r.winner === 0 ? "Override, " : "Slot " + r.slot + " of " + geo.count + ", ") + formatMHz(r.freq) + " MHz, " +
+              (r.winner === 0 ? "override frequency" : winStep.title.toLowerCase()) + "." + (warn.length ? " " + warn.join(" ") : ""));
+
+          renderLadder(r);
+          renderAnatomy(region, geo);
+          renderPlot(region, r);
+          renderSlotTable(region, r);
+          markRegionRow(region.code);
+        }
+
+        // One short polite announcement, once typing pauses, instead of a live region round every result
+        var announceTimer = null;
+        function announce(text) {
+          clearTimeout(announceTimer);
+          announceTimer = setTimeout(function () { $("live-summary").textContent = text; }, 700);
+        }
+
+        function renderLadder(r) {
+          var ol = $("ladder");
+          ol.textContent = "";
+          r.steps.forEach(function (s) {
+            var li = el("li", { class: s.state });
+            li.appendChild(el("span", { class: "rule-num" }, String(s.id)));
+            var t = el("span", { class: "rule-text" });
+            t.appendChild(el("strong", null, s.title));
+            t.appendChild(el("span", { class: "rule-detail" }, s.detail));
+            li.appendChild(t);
+            var pill = s.state === "win" ? el("span", { class: "ok-pill" }, "Decides")
+              : s.state === "skip" ? el("span", { class: "skip-pill" }, "Passed over")
+              : el("span", { class: "skip-pill" }, "Not reached");
+            li.appendChild(pill);
+            ol.appendChild(li);
+          });
+        }
+
+        // Marker labels for the slot plot: one per candidate slot, merged when they coincide.
+        function candidateMarkers(region, r) {
+          var n = r.geo.count;
+          var list = [];
+          function add(slot, label, win) {
+            if (!slot || slot < 1 || slot > n) return;
+            for (var i = 0; i < list.length; i++) {
+              if (list[i].slot === slot) {
+                list[i].labels.push(label);
+                list[i].win = list[i].win || win;
+                return;
+              }
+            }
+            list.push({ slot: slot, labels: [label], win: win });
+          }
+          var tuned = r.winner === 0 ? null : r.slot;
+          if (state.pin > 0) add(state.pin, "Pin", state.pin === tuned);
+          if (region.overrideSlot > 0) add(region.overrideSlot, "Region", region.overrideSlot === tuned);
+          add(r.defaultNameSlot, "Default name", r.defaultNameSlot === tuned && r.winner >= 4 && r.name === r.defaultName);
+          if (state.customName && r.name !== r.defaultName) add(r.nameSlot, "Custom name", r.nameSlot === tuned && r.winner === 5);
+          if (tuned) add(tuned, "Tuned", true);
+          list.forEach(function (m) {
+            // "Tuned" reads first, then the reason it was tuned
+            m.labels.sort(function (a, b) { return (a === "Tuned" ? -1 : 0) - (b === "Tuned" ? -1 : 0); });
+          });
+          return list;
+        }
+
+        function renderPlot(region, r) {
+          var geo = r.geo;
+          var svg = $("plot-svg");
+          svg.textContent = "";
+          $("plot-region").textContent = region.code;
+          var W = 1000, padL = 12, padR = 12;
+          var markers = candidateMarkers(region, r);
+          // Every slot is drawn where the radio would tune it, frequency offset included
+          var cAt = function (s) { return centreOf(region, geo, s, state.offset); };
+
+          if (region.code === "UNSET") {
+            svg.setAttribute("viewBox", "0 0 " + W + " 40");
+            svgText(svg, { class: "dim-text", x: W / 2, y: 24, "text-anchor": "middle" }, "No band: with no region set the radio stays silent.");
+            $("plot-desc").textContent = "No region set, so there is no band and no slots.";
+            $("plot-note").textContent = "";
+            lastRender = null;
+            return;
+          }
+
+          var lo = region.start, hi = region.end;
+          if (geo.count > 0) {
+            lo = Math.min(lo, cAt(1) - geo.bw / 2000);
+            hi = Math.max(hi, cAt(geo.count) + geo.bw / 2000);
+          }
+          if (r.winner === 0) {
+            lo = Math.min(lo, r.freq);
+            hi = Math.max(hi, r.freq);
+          }
+          var span = hi - lo || 1;
+          var sx = function (f) { return padL + ((f - lo) / span) * (W - padL - padR); };
+
+          // stack marker labels in rows so neighbours never collide
+          var rows = [];
+          markers.sort(function (a, b) { return a.slot - b.slot; });
+          markers.forEach(function (m) {
+            m.text = m.labels.join(" · ") + " (" + m.slot + ")";
+            m.x = sx(cAt(m.slot));
+            var wPx = m.text.length * 6.8 + 8;
+            m.anchor = m.x < W * 0.2 ? "start" : m.x > W * 0.8 ? "end" : "middle";
+            var x0 = m.anchor === "start" ? m.x : m.anchor === "end" ? m.x - wPx : m.x - wPx / 2;
+            var row = 0;
+            while (rows[row] !== undefined && rows[row] > x0) row++;
+            rows[row] = x0 + wPx;
+            m.row = row;
+          });
+          if (r.winner === 0) rows[0] = rows[0] || 0;
+          var labelH = Math.max(rows.length, 1) * 15 + 6;
+          var bandTop = labelH + 4, bandH = 46, axisY = bandTop + bandH + 6;
+          var H = axisY + 22;
+          svg.setAttribute("viewBox", "0 0 " + W + " " + H);
+
+          svg.appendChild(svgEl("rect", { class: "band-bg", x: sx(region.start), y: bandTop, width: Math.max(sx(region.end) - sx(region.start), 1), height: bandH }));
+
+          var drawEach = geo.count > 0 && geo.count <= 400;
+          var slotTop = bandTop + 8, slotH = bandH - 16;
+          var tuned = r.winner === 0 ? null : r.slot;
+          var pad = region.profile.padding;
+          var hatchId = addHatch(svg, "hatch-plot");
+          if (geo.count > 0 && !drawEach) {
+            // Too many slots to draw: with padding, the band is mostly padding, so hatch it rather than
+            // paint it as signal
+            var b0 = sx(cAt(1) - geo.bw / 2000 - pad), b1 = sx(cAt(geo.count) + geo.bw / 2000 + pad);
+            svg.appendChild(svgEl("rect", pad > 0 ? { fill: "url(#" + hatchId + ")", x: b0, y: slotTop, width: b1 - b0, height: slotH }
+              : { class: "sl", x: b0, y: slotTop, width: b1 - b0, height: slotH }));
+          }
+          var pastCount = 0;
+          for (var s = 1; s <= geo.count; s++) {
+            var c = cAt(s);
+            var past = isPast(region, geo, c);
+            if (past) pastCount++;
+            if (!drawEach && s !== tuned && !past) continue;
+            var x0 = sx(c - geo.bw / 2000), x1 = sx(c + geo.bw / 2000);
+            var isOn = s === tuned;
+            // padding: hatched either side of the signal, inside the allocation outline
+            if (pad > 0) {
+              var a0 = sx(c - geo.bw / 2000 - pad), a1 = sx(c + geo.bw / 2000 + pad);
+              if (a1 - a0 > 2) {
+                svg.appendChild(svgEl("rect", { fill: "url(#" + hatchId + ")", x: a0, y: slotTop, width: a1 - a0, height: slotH }));
+                if (a1 - a0 > 6) svg.appendChild(svgEl("rect", { class: "alloc", x: a0 + 0.5, y: slotTop + 0.5, width: a1 - a0 - 1, height: slotH - 1 }));
+              }
+            }
+            var gap = drawEach && pad === 0 && x1 - x0 > 4 && geo.count > 1 ? 1 : 0;
+            var cls = isOn ? "sl-on" : past ? "past-edge" : "sl";
+            svg.appendChild(svgEl("rect", { class: cls, x: x0 + gap / 2, y: isOn ? bandTop + 2 : slotTop,
+              width: Math.max(x1 - x0 - gap, isOn ? 3 : 0.7), height: isOn ? bandH - 4 : slotH, rx: x1 - x0 > 12 ? 2 : 0 }));
+          }
+
+          // band edges
+          [region.start, region.end].forEach(function (f) {
+            svg.appendChild(svgEl("line", { class: "band-edge", x1: sx(f), x2: sx(f), y1: bandTop - 2, y2: bandTop + bandH + 2 }));
+          });
+
+          // markers
+          markers.forEach(function (m) {
+            var y = 13 + m.row * 15;
+            svg.appendChild(svgEl("line", { class: "mk-line" + (m.win ? " win" : ""), x1: m.x, x2: m.x, y1: y + 3, y2: bandTop }));
+            var t = svgEl("text", { class: "mk-text" + (m.win ? " win" : ""), x: m.x + (m.anchor === "start" ? 3 : m.anchor === "end" ? -3 : 0), y: y, "text-anchor": m.anchor });
+            t.textContent = m.text;
+            svg.appendChild(t);
+          });
+          if (r.winner === 0) {
+            var ox = sx(r.freq);
+            svg.appendChild(svgEl("line", { class: "mk-line win", x1: ox, x2: ox, y1: 14, y2: bandTop + bandH }));
+            var ot = svgEl("text", { class: "mk-text win", x: ox, y: 12, "text-anchor": ox < W * 0.2 ? "start" : ox > W * 0.8 ? "end" : "middle" });
+            ot.textContent = "Override " + formatMHz(r.freq, 3) + (state.offset ? " (offset included)" : "");
+            svg.appendChild(ot);
+          }
+
+          // axis: band edges plus a few round ticks between
+          svg.appendChild(svgEl("line", { class: "ax-line", x1: padL, x2: W - padR, y1: axisY, y2: axisY }));
+          var ticks = niceTicks(lo, hi, 6);
+          ticks.forEach(function (f) {
+            var x = sx(f);
+            svg.appendChild(svgEl("line", { class: "ax-line", x1: x, x2: x, y1: axisY, y2: axisY + 4 }));
+            var t = svgEl("text", { class: "ax-text", x: x, y: axisY + 16, "text-anchor": x < 40 ? "start" : x > W - 40 ? "end" : "middle" });
+            t.textContent = trimNum(f);
+            svg.appendChild(t);
+          });
+
+          var hover = svgEl("line", { class: "hover-line", x1: 0, x2: 0, y1: bandTop, y2: bandTop + bandH, visibility: "hidden" });
+          svg.appendChild(hover);
+
+          $("plot-desc").textContent = region.code + " band " + formatMHz(region.start, 3) + " to " + formatMHz(region.end, 3) +
+            " MHz, cut into " + geo.count + " slots of " + formatKHz(geo.bw) + ". " +
+            (r.winner === 0 ? "Override frequency " + formatMHz(r.freq) + " MHz." : "Tuned slot " + r.slot + " at " + formatMHz(r.freq) + " MHz.") +
+            (pastCount ? " " + pastCount + (pastCount === 1 ? " slot reaches" : " slots reach") + " past the band edge." : "") +
+            " The table below lists the slots.";
+          var note = geo.count > 400
+            ? geo.count + " slots are too narrow to draw one by one" + (pad > 0 ? "; the hatched band is mostly padding" : "") +
+              ", with the tuned slot marked. Hover reads the slot under the pointer; type a pin to choose a specific slot."
+            : "Frequency axis in MHz. Marked slots: " + markers.map(function (m) { return m.text; }).join("; ") + ".";
+          if (state.offset) note += " Slots are drawn with the " + trimNum(state.offset) + " MHz offset applied.";
+          if (pastCount) note += " " + pastCount + (pastCount === 1 ? " slot reaches" : " slots reach") + " past the band edge (dashed red).";
+          $("plot-note").textContent = note;
+
+          lastRender = { region: region, r: r, sx: sx, cAt: cAt, lo: lo, span: span, W: W, padL: padL, padR: padR,
+            bandTop: bandTop, bandH: bandH, H: H, hover: hover };
+        }
+
+        // Each SVG carries its own hatch pattern: a pattern inside a hidden tab does not paint elsewhere.
+        function addHatch(svg, id) {
+          var defs = svgEl("defs", {});
+          var p = svgEl("pattern", { id: id, width: 5, height: 5, patternUnits: "userSpaceOnUse", patternTransform: "rotate(45)" });
+          p.appendChild(svgEl("line", { class: "hatch-line", x1: 0, y1: 0, x2: 0, y2: 5 }));
+          defs.appendChild(p);
+          svg.appendChild(defs);
+          return id;
+        }
+
+        function svgText(svg, attrs, text) {
+          var t = svgEl("text", attrs);
+          t.textContent = text;
+          svg.appendChild(t);
+          return t;
+        }
+
+        // Two neighbouring slots drawn to scale, every part dimensioned in kHz.
+        function renderAnatomy(region, geo) {
+          var svg = $("anatomy");
+          svg.textContent = "";
+          if (region.code === "UNSET") {
+            svg.setAttribute("viewBox", "0 0 1000 40");
+            svgText(svg, { class: "dim-text", x: 500, y: 24, "text-anchor": "middle" }, "No band, so no slots.");
+            $("anatomy-desc").textContent = "No region set: there is no band to cut into slots.";
+            return;
+          }
+          var pad = region.profile.padding * 1000, sp = region.profile.spacing * 1000, bw = geo.bw;
+          var alloc = bw + 2 * pad;
+          var parts = [];
+          for (var k = 0; k < 2; k++) {
+            if (pad > 0) parts.push({ kind: "pad", w: pad });
+            parts.push({ kind: "sig", w: bw, slot: k + 1 });
+            if (pad > 0) parts.push({ kind: "pad", w: pad });
+            if (k === 0 && sp > 0) parts.push({ kind: "sp", w: sp });
+          }
+          var total = 2 * alloc + sp;
+          var W = 1000, L = 10, R = 10, top = 34, h = 40;
+          var scale = (W - L - R) / total;
+          var hatchId = addHatch(svg, "hatch-anatomy");
+          var x = L;
+          var rowsY = [top + h + 22, top + h + 40];
+          var lastEnd = [-1e9, -1e9];
+          parts.forEach(function (p) {
+            var w = p.w * scale;
+            if (p.kind === "pad") svg.appendChild(svgEl("rect", { fill: "url(#" + hatchId + ")", x: x, y: top, width: w, height: h }));
+            else if (p.kind === "sig") svg.appendChild(svgEl("rect", { class: "sl", x: x, y: top, width: w, height: h }));
+            else svg.appendChild(svgEl("rect", { class: "spacing-box", x: x + 0.5, y: top + 0.5, width: w - 1, height: h - 1 }));
+            var label = (p.kind === "pad" ? "Padding " : p.kind === "sig" ? "Signal " : "Spacing ") + formatKHz(p.w);
+            var mid = x + w / 2;
+            var lw = label.length * 7.2;
+            var row = mid - lw / 2 > lastEnd[0] + 6 ? 0 : 1;
+            lastEnd[row] = mid + lw / 2;
+            svg.appendChild(svgEl("line", { class: "dim-line", x1: mid, x2: mid, y1: top + h, y2: rowsY[row] - 11 }));
+            svgText(svg, { class: "dim-text", x: Math.min(Math.max(mid, L + lw / 2), W - R - lw / 2), y: rowsY[row], "text-anchor": "middle" }, label);
+            x += w;
+          });
+          // allocation brackets above each slot
+          [0, 1].forEach(function (k) {
+            var a0 = L + k * (alloc + sp) * scale, a1 = a0 + alloc * scale;
+            svg.appendChild(svgEl("rect", { class: "alloc", x: a0 + 0.5, y: top + 0.5, width: a1 - a0 - 1, height: h - 1 }));
+            svg.appendChild(svgEl("path", { class: "dim-line", fill: "none", d: "M" + a0 + " " + (top - 4) + "V" + (top - 10) + "H" + a1 + "V" + (top - 4) }));
+            svgText(svg, { class: "dim-text", x: (a0 + a1) / 2, y: top - 15, "text-anchor": "middle" },
+              "Slot " + (k + 1) + (pad > 0 ? ": allocation " + formatKHz(alloc) : ""));
+          });
+          var H = rowsY[1] + 8;
+          svg.setAttribute("viewBox", "0 0 " + W + " " + H);
+          var desc;
+          if (pad === 0 && sp === 0) {
+            desc = region.code + " has no padding or spacing: each slot is exactly its " + formatKHz(bw) + " signal, edge to edge with the next.";
+          } else {
+            desc = region.code + ": each slot is a " + formatKHz(alloc) + " allocation" +
+              (pad > 0 ? ", " + formatKHz(pad) + " padding either side of the " + formatKHz(bw) + " signal so the signal sits in its centre" : "") +
+              (sp > 0 ? ", with " + formatKHz(sp) + " of unused spacing before the next allocation" : ", with the next allocation directly after") +
+              ". Slot pitch " + formatKHz(geo.slotW * 1000) + ".";
+          }
+          $("anatomy-desc").textContent = desc;
+        }
+
+        function niceTicks(lo, hi, want) {
+          var raw = (hi - lo) / want;
+          var mag = Math.pow(10, Math.floor(Math.log10(raw)));
+          var step = [1, 2, 2.5, 5, 10].map(function (m) { return m * mag; }).filter(function (s) { return s >= raw; })[0] || 10 * mag;
+          var out = [];
+          for (var f = Math.ceil(lo / step - 1e-9) * step; f <= hi + 1e-9; f += step) out.push(Math.round(f * 1e6) / 1e6);
+          return out;
+        }
+
+        function trimNum(f) {
+          return String(Math.round(f * 10000) / 10000);
+        }
+
+        function slotAtX(clientX) {
+          var L = lastRender;
+          if (!L || L.r.geo.count === 0) return null;
+          var rect = $("plot-svg").getBoundingClientRect();
+          var x = ((clientX - rect.left) / rect.width) * L.W;
+          var f = L.lo + ((x - L.padL) / (L.W - L.padL - L.padR)) * L.span;
+          var geo = L.r.geo;
+          var s = Math.round((f - L.cAt(1)) / geo.slotW) + 1;
+          if (s < 1 || s > geo.count) return null;
+          var c = L.cAt(s);
+          // inside the slot's occupied width (padding and spacing included)
+          if (Math.abs(f - c) > geo.slotW / 2 + 1e-9) return null;
+          return s;
+        }
+
+        function slotNotes(region, r, s) {
+          var notes = [];
+          var tuned = r.winner === 0 ? null : r.slot;
+          if (s === tuned) notes.push("Tuned");
+          if (state.pin > 0 && s === state.pin) notes.push("Pin");
+          if (region.overrideSlot > 0 && s === region.overrideSlot) notes.push("Region slot");
+          if (s === r.defaultNameSlot) notes.push("Default name hash");
+          if (state.customName && r.name !== r.defaultName && s === r.nameSlot) notes.push("Custom name hash");
+          if (isPast(region, r.geo, centreOf(region, r.geo, s, state.offset))) notes.push("Past band edge");
+          return notes;
+        }
+
+        function showTip(evt) {
+          var L = lastRender;
+          var tip = $("tip");
+          var s = slotAtX(evt.clientX);
+          if (s === null) { hideTip(); return; }
+          var c = centreOf(L.region, L.r.geo, s, state.offset);
+          var half = L.r.geo.bw / 2000;
+          tip.textContent = "";
+          tip.appendChild(el("strong", null, "Slot " + s + " of " + L.r.geo.count));
+          var dl = el("dl");
+          var pad = L.region.profile.padding;
+          var rows = pad > 0
+            ? [["Allocation", formatMHz(c - half - pad)], ["Signal low", formatMHz(c - half)], ["Centre", formatMHz(c)],
+              ["Signal high", formatMHz(c + half)], ["Allocation", formatMHz(c + half + pad)]]
+            : [["Low", formatMHz(c - half)], ["Centre", formatMHz(c)], ["High", formatMHz(c + half)]];
+          rows.forEach(function (p) {
+            dl.appendChild(el("dt", null, p[0]));
+            dl.appendChild(el("dd", null, p[1] + " MHz"));
+          });
+          tip.appendChild(dl);
+          var notes = slotNotes(L.region, L.r, s);
+          if (notes.length) tip.appendChild(el("div", { style: "margin-top:0.3rem" }, notes.join(" · ")));
+          var plot = $("plot").getBoundingClientRect();
+          var svgRect = $("plot-svg").getBoundingClientRect();
+          var cx = L.sx(c);
+          var px = (cx / L.W) * svgRect.width + (svgRect.left - plot.left);
+          L.hover.setAttribute("x1", cx);
+          L.hover.setAttribute("x2", cx);
+          L.hover.setAttribute("visibility", "visible");
+          tip.classList.add("on");
+          var tw = tip.offsetWidth;
+          var left = Math.min(Math.max(px - tw / 2, 0), plot.width - tw);
+          tip.style.left = left + "px";
+          tip.style.top = ((L.bandTop + L.bandH) / L.H) * svgRect.height + 8 + "px";
+        }
+
+        function hideTip() {
+          $("tip").classList.remove("on");
+          if (lastRender) lastRender.hover.setAttribute("visibility", "hidden");
+        }
+
+        // From the table, keep focus on the same slot's button after the rebuild
+        function pinSlot(s, fromTable) {
+          state.pin = s;
+          $("pin").value = String(s);
+          update();
+          if (fromTable) {
+            var b = $("slot-tbody").querySelector('button[data-slot="' + s + '"]');
+            if (b) b.focus();
+          }
+        }
+
+        var SLOT_TABLE_MAX = 1000;
+
+        function renderSlotTable(region, r) {
+          var tb = $("slot-tbody");
+          tb.textContent = "";
+          var n = r.geo.count;
+          var from = 1, to = n;
+          var tuned = r.winner === 0 ? null : r.slot;
+          if (n > SLOT_TABLE_MAX) {
+            var centre = tuned || 1;
+            from = Math.max(1, centre - 100);
+            to = Math.min(n, from + 200);
+            from = Math.max(1, to - 200);
+          }
+          var half = r.geo.bw / 2000;
+          var pad = region.profile.padding;
+          document.querySelectorAll("#slot-table thead .alloc-col").forEach(function (th) { th.hidden = !pad; });
+          var frag = document.createDocumentFragment();
+          for (var s = from; s <= to; s++) {
+            var c = centreOf(region, r.geo, s, state.offset);
+            var notes = slotNotes(region, r, s);
+            var tr = el("tr", s === tuned ? { class: "is-selected", "aria-current": "true" } : null);
+            var td0 = el("td");
+            var b = el("button", { type: "button", class: "pin-btn", "data-slot": String(s), "aria-label": "Pin slot " + s }, String(s));
+            if (s === tuned) b.setAttribute("aria-current", "true");
+            td0.appendChild(b);
+            tr.appendChild(td0);
+            var ac0 = el("td", { class: "alloc-col" }, formatMHz(c - half - pad));
+            ac0.hidden = !pad;
+            tr.appendChild(ac0);
+            tr.appendChild(el("td", null, formatMHz(c - half)));
+            tr.appendChild(el("td", null, formatMHz(c)));
+            tr.appendChild(el("td", null, formatMHz(c + half)));
+            var ac1 = el("td", { class: "alloc-col" }, formatMHz(c + half + pad));
+            ac1.hidden = !pad;
+            tr.appendChild(ac1);
+            var tdN = el("td", { class: "txt" });
+            notes.forEach(function (nt, i) {
+              if (i) tdN.appendChild(document.createTextNode(" "));
+              var cls = nt === "Tuned" ? "ok-pill" : nt === "Past band edge" ? "bad-pill" : "skip-pill";
+              tdN.appendChild(el("span", { class: cls }, nt));
+            });
+            tr.appendChild(tdN);
+            frag.appendChild(tr);
+          }
+          tb.appendChild(frag);
+          $("slot-table-note").textContent = n === 0
+            ? "No slots: this region has no band."
+            : n > SLOT_TABLE_MAX
+              ? "Showing slots " + from + "–" + to + " of " + n + ", around the tuned slot. Type a pin above to move the window to any slot."
+              : "All " + n + " slots. Select a slot number to pin it. Frequencies include the frequency offset.";
+          $("slot-table-h").textContent = n > SLOT_TABLE_MAX ? "Slots " + from + "–" + to + " of " + n : "Slots";
+        }
+
+        function markRegionRow(code) {
+          var rows = $("region-tbody").querySelectorAll("tr");
+          rows.forEach(function (tr) {
+            var on = tr.getAttribute("data-code") === code;
+            tr.classList.toggle("is-selected", on);
+            [tr, tr.querySelector("button")].forEach(function (n) {
+              if (!n) return;
+              if (on) n.setAttribute("aria-current", "true");
+              else n.removeAttribute("aria-current");
+            });
+          });
+        }
+
+        // ---------------- regions side by side ----------------
+        // Regions whose bands overlap or sit within 15 MHz share an axis; 144 MHz to 2.4 GHz on one
+        // axis would leave every band a sliver.
+        function buildClusters() {
+          var list = REGIONS.filter(function (r) { return r.code !== "UNSET"; })
+            .slice().sort(function (a, b) { return a.start - b.start || a.end - b.end; });
+          var clusters = [];
+          list.forEach(function (r) {
+            var c = clusters[clusters.length - 1];
+            if (c && r.start <= c.hi + 15) {
+              c.regions.push(r);
+              c.hi = Math.max(c.hi, r.end);
+            } else {
+              clusters.push({ lo: r.start, hi: r.end, regions: [r] });
+            }
+          });
+          return clusters;
+        }
+
+        function overlapsOf(region, others) {
+          return others.filter(function (o) {
+            return o !== region && o.start < region.end && region.start < o.end;
+          }).map(function (o) {
+            return o.code + " (" + formatMHz(Math.max(o.start, region.start), 3) + "–" + formatMHz(Math.min(o.end, region.end), 3) + ")";
+          });
+        }
+
+        function renderMap() {
+          var host = $("map-clusters");
+          host.textContent = "";
+          buildClusters().forEach(function (cl, ci) {
+            var wrap = el("div", { class: "map-cluster" });
+            var hid = "map-cl-" + ci;
+            wrap.appendChild(el("h3", { id: hid }, formatMHz(cl.lo, 3).replace(/\.?0+$/, "") + "–" + formatMHz(cl.hi, 3).replace(/\.?0+$/, "") + " MHz"));
+            var margin = Math.max((cl.hi - cl.lo) * 0.03, 0.02);
+            var lo = cl.lo - margin, hi = cl.hi + margin;
+            var W = 1000, labelW = 100, rowH = 24, top = 4;
+            var sx = function (f) { return labelW + ((f - lo) / (hi - lo)) * (W - labelW - 10); };
+            var axisY = top + cl.regions.length * rowH + 4;
+            var H = axisY + 22;
+            var svg = svgEl("svg", { viewBox: "0 0 " + W + " " + H, role: "img", "aria-labelledby": hid + " " + hid + "-d", style: "display:block;width:100%;height:auto" });
+            var hatchId = addHatch(svg, "hatch-map-" + ci);
+            cl.regions.forEach(function (region, i) {
+              var y = top + i * rowH;
+              var g = svgEl("g", { class: "map-row" + (region.code === state.region ? " on" : ""), "data-code": region.code });
+              var cfg = { usePreset: true, preset: region.defaultPreset, bwCode: 0, name: "", pin: 0, override: 0, offset: 0 };
+              var res = resolve(region, cfg);
+              var geo = res.geo;
+              g.appendChild(svgEl("rect", { fill: "transparent", x: 0, y: y, width: W, height: rowH }));
+              svgText(g, { class: "map-label", x: 0, y: y + 16 }, region.code);
+              g.appendChild(svgEl("rect", { class: "band-bg", x: sx(region.start), y: y + 3, width: Math.max(sx(region.end) - sx(region.start), 1.5), height: rowH - 6 }));
+              var pad = region.profile.padding;
+              var perPx = (sx(region.start + geo.slotW) - sx(region.start));
+              // Contiguous padded slots: hatch the whole run once so padding never reads as bare spacing
+              var runHatch = pad > 0 && region.profile.spacing === 0 && geo.count > 0;
+              if (runHatch) {
+                var h0 = sx(centreOf(region, geo, 1, 0) - geo.bw / 2000 - pad), h1 = sx(centreOf(region, geo, geo.count, 0) + geo.bw / 2000 + pad);
+                g.appendChild(svgEl("rect", { fill: "url(#" + hatchId + ")", x: h0, y: y + 6, width: h1 - h0, height: rowH - 12 }));
+              }
+              for (var s = 1; s <= geo.count; s++) {
+                var c = centreOf(region, geo, s, 0);
+                var on = s === res.slot;
+                if (perPx < 1.5 && !on) continue;
+                if (pad > 0 && !runHatch) {
+                  g.appendChild(svgEl("rect", { fill: "url(#" + hatchId + ")", x: sx(c - geo.bw / 2000 - pad), y: y + 6, width: sx(c + geo.bw / 2000 + pad) - sx(c - geo.bw / 2000 - pad), height: rowH - 12 }));
+                }
+                var x0 = sx(c - geo.bw / 2000), x1 = sx(c + geo.bw / 2000);
+                var gap = pad === 0 && x1 - x0 > 4 ? 1 : 0;
+                g.appendChild(svgEl("rect", { class: on ? "sl-on" : "sl", x: x0 + gap / 2, y: on ? y + 3 : y + 6, width: Math.max(x1 - x0 - gap, on ? 2 : 0.6), height: on ? rowH - 6 : rowH - 12 }));
+              }
+              if (perPx < 1.5 && !runHatch) {
+                g.appendChild(svgEl("rect", { class: "sl", x: sx(region.start), y: y + 9, width: sx(region.end) - sx(region.start), height: rowH - 18 }));
+              }
+              var title = svgEl("title", {});
+              title.textContent = region.code + ": " + formatMHz(region.start, 3) + "–" + formatMHz(region.end, 3) + " MHz, " +
+                geo.count + " slots at " + PRESETS[region.defaultPreset][0] + ", default slot " + res.slot + " at " + formatMHz(res.freq, 4) + " MHz";
+              g.appendChild(title);
+              g.addEventListener("click", function () { openRegion(region.code); });
+              svg.appendChild(g);
+            });
+            svg.appendChild(svgEl("line", { class: "ax-line", x1: labelW, x2: W - 10, y1: axisY, y2: axisY }));
+            niceTicks(lo, hi, 6).forEach(function (f) {
+              var x = sx(f);
+              if (x < labelW - 1) return;
+              svg.appendChild(svgEl("line", { class: "ax-line", x1: x, x2: x, y1: axisY, y2: axisY + 4 }));
+              svgText(svg, { class: "ax-text", x: x, y: axisY + 16, "text-anchor": x > W - 40 ? "end" : "middle" }, trimNum(f));
+            });
+            var svgWrap = el("div", { class: "chart-scroll" });
+            svgWrap.appendChild(svg);
+            wrap.appendChild(svgWrap);
+            wrap.appendChild(el("p", { class: "sr-only", id: hid + "-d" },
+              cl.regions.length + " regions on a shared axis in MHz. The table below lists each band and what it overlaps."));
+
+            var tb = el("div", { class: "scroll-box map-table", tabindex: "0", role: "region", "aria-label": "Regions in " + wrap.firstChild.textContent });
+            var table = el("table", { class: "data" });
+            var thead = el("thead");
+            var hr = el("tr");
+            ["Region", "Band (MHz)", "Slots", "Default slot (MHz)", "Overlaps with"].forEach(function (h, i) {
+              hr.appendChild(el("th", { scope: "col", class: i === 0 || i === 4 ? "txt" : "" }, h));
+            });
+            thead.appendChild(hr);
+            table.appendChild(thead);
+            var body = el("tbody");
+            cl.regions.forEach(function (region) {
+              var res = resolve(region, { usePreset: true, preset: region.defaultPreset, bwCode: 0, name: "", pin: 0, override: 0, offset: 0 });
+              var tr = el("tr", region.code === state.region ? { class: "is-selected", "aria-current": "true" } : null);
+              var th = el("th", { scope: "row", class: "txt" });
+              var btn = el("button", { type: "button", class: "region-btn", "aria-label": "Open " + region.code + " slots" }, region.code);
+              if (region.code === state.region) btn.setAttribute("aria-current", "true");
+              btn.addEventListener("click", function () { openRegion(region.code); });
+              rowOpens(tr, region.code);
+              th.appendChild(btn);
+              tr.appendChild(th);
+              tr.appendChild(el("td", null, formatMHz(region.start, 3) + "–" + formatMHz(region.end, 3)));
+              tr.appendChild(el("td", null, String(res.geo.count)));
+              tr.appendChild(el("td", null, res.slot + " (" + formatMHz(res.freq, 4) + ")"));
+              var ov = overlapsOf(region, cl.regions);
+              tr.appendChild(el("td", { class: "txt" }, ov.length ? ov.join(", ") : "None"));
+              body.appendChild(tr);
+            });
+            table.appendChild(body);
+            tb.appendChild(table);
+            wrap.appendChild(tb);
+            host.appendChild(wrap);
+          });
+        }
+
+        var VIEWS = ["bands", "slots", "map"];
+
+        function showView(which) {
+          VIEWS.forEach(function (v) {
+            var on = v === which;
+            $("view-" + v).hidden = !on;
+            var b = $("tab-" + v);
+            b.classList.toggle("active", on);
+            b.setAttribute("aria-selected", on ? "true" : "false");
+            b.tabIndex = on ? 0 : -1;
+          });
+          if (which === "map") renderMap();
+        }
+
+        // From either overview: open the region's slots and land on the region picker.
+        function openRegion(code) {
+          showView("slots");
+          setRegion(code, false);
+          $("region").focus();
+        }
+
+        VIEWS.forEach(function (v, i) {
+          var b = $("tab-" + v);
+          b.addEventListener("click", function () { showView(v); });
+          b.addEventListener("keydown", function (e) {
+            var n = VIEWS.length, j;
+            if (e.key === "ArrowRight") j = (i + 1) % n;
+            else if (e.key === "ArrowLeft") j = (i + n - 1) % n;
+            else if (e.key === "Home") j = 0;
+            else if (e.key === "End") j = n - 1;
+            else return;
+            e.preventDefault();
+            showView(VIEWS[j]);
+            $("tab-" + VIEWS[j]).focus();
+          });
+        });
+
+        // ---------------- events ----------------
+        $("region").addEventListener("change", function () { setRegion(this.value, false); });
+        $("preset").addEventListener("change", function () { state.preset = this.value; update(); });
+        $("bw").addEventListener("change", function () { state.bwCode = Number(this.value); update(); });
+        $("mode-preset").addEventListener("click", function () { state.usePreset = true; update(); });
+        $("mode-custom").addEventListener("click", function () { state.usePreset = false; update(); });
+        $("name-default").addEventListener("click", function () { state.customName = false; update(); });
+        $("name-custom").addEventListener("click", function () {
+          state.customName = true;
+          update();
+          $("channel-name").value = state.name;
+          $("channel-name").focus();
+        });
+        $("channel-name").addEventListener("input", function () { state.name = this.value; update(); });
+        $("pin").addEventListener("input", function () { state.pin = readNumber("pin", 0, true); update(); });
+        $("override").addEventListener("input", function () {
+          var v = readNumber("override", 0, false);
+          state.override = v > 0 ? v : 0;
+          update();
+        });
+        $("offset").addEventListener("input", function () { state.offset = readNumber("offset", 0, false); update(); });
+        $("reset-btn").addEventListener("click", function () {
+          var keep = state.region;
+          state = { region: keep, usePreset: true, preset: regionByCode(keep).defaultPreset, bwCode: 250,
+            customName: false, name: "", pin: 0, override: 0, offset: 0 };
+          $("pin").value = "0";
+          $("override").value = "0";
+          $("offset").value = "0";
+          $("bw").value = "250";
+          $("channel-name").value = "";
+          setRegion(keep, false);
+        });
+        $("slot-tbody").addEventListener("click", function (e) {
+          var b = e.target.closest("button[data-slot]");
+          if (b) pinSlot(Number(b.getAttribute("data-slot")), true);
+        });
+        var plotSvg = $("plot-svg");
+        plotSvg.addEventListener("pointermove", showTip);
+        plotSvg.addEventListener("pointerdown", showTip);
+        plotSvg.addEventListener("pointerleave", hideTip);
+        plotSvg.addEventListener("click", function (e) {
+          var s = slotAtX(e.clientX);
+          if (s !== null) pinSlot(s);
+        });
+
+        // ---------------- init ----------------
+        applyThemeMode(getStoredThemeMode(), false);
+
+        // Hide "save locally" tip when already running locally
+        var loc = window.location;
+        var isLocal =
+          loc.protocol === "file:" ||
+          loc.hostname === "localhost" ||
+          loc.hostname === "127.0.0.1" ||
+          loc.hostname === "::1";
+        if (isLocal) {
+          var hostedNote = document.getElementById("hosted-note");
+          if (hostedNote) {
+            hostedNote.hidden = true;
+          }
+        }
+
+        fillRegionSelect();
+        fillBwSelect();
+        buildRegionTable();
+        setRegion(state.region, false);
+      })();
+    </script>
+  </body>
+</html>
