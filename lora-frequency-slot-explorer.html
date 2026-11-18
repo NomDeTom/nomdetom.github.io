@@ -279,8 +279,18 @@
         text-align: center;
       }
 
+      /* Overlap neighbours by 1px instead of dropping a border, so an active tab keeps all four edges */
+      .view-switch-btn {
+        position: relative;
+      }
+
       .view-switch-btn + .view-switch-btn {
-        border-left: none;
+        margin-left: -1px;
+      }
+
+      .view-switch-btn.active,
+      .view-switch-btn:focus-visible {
+        z-index: 1;
       }
 
       .view-switch-btn.active {

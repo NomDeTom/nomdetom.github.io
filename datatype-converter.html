@@ -223,8 +223,18 @@
         text-align: center;
       }
 
+      /* Overlap neighbours by 1px instead of dropping a border, so an active button keeps all four edges */
+      .switch-btn {
+        position: relative;
+      }
+
       .switch-btn + .switch-btn {
-        border-left: none;
+        margin-left: -1px;
+      }
+
+      .switch-btn.active,
+      .switch-btn:focus-visible {
+        z-index: 1;
       }
 
       .switch-btn.active {
