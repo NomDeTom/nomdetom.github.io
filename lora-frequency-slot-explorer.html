@@ -866,6 +866,71 @@
         min-width: 36rem;
       }
 
+      .map-table .ov-cell {
+        min-width: 18rem;
+      }
+
+      .ov-list {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.15rem 0.9rem;
+      }
+
+      .ov-list li {
+        white-space: nowrap;
+        font-family: "Courier New", monospace;
+        font-size: 0.86rem;
+      }
+
+      /* Phone width: each region becomes a stacked card with labelled lines, so the overlaps get the
+         full width instead of the strip the number columns leave */
+      @media (max-width: 640px) {
+        .map-table table.data {
+          min-width: 0;
+        }
+
+        .map-table thead {
+          position: absolute;
+          width: 1px;
+          height: 1px;
+          overflow: hidden;
+          clip: rect(0, 0, 0, 0);
+        }
+
+        .map-table tr {
+          display: block;
+          padding: 0.5rem 0;
+          border-bottom: 1px solid var(--border);
+        }
+
+        .map-table th,
+        .map-table td {
+          display: block;
+          text-align: left;
+          border-bottom: 0;
+          padding: 0.15rem 0.5rem;
+          white-space: normal;
+        }
+
+        .map-table .ov-cell {
+          min-width: 0;
+        }
+
+        .map-table td::before {
+          content: attr(data-label) ": ";
+          color: var(--muted);
+          font-family: "Segoe UI", Helvetica, Arial, sans-serif;
+          font-size: 0.82rem;
+        }
+
+        .map-table td.ov-cell::before {
+          display: block;
+        }
+      }
+
       /* Outlier highlight: warm tint + underline + arrow, so it reads without colour */
       :root {
         --outlier-bg: #f3d27a;
@@ -2488,11 +2553,20 @@
               rowOpens(tr, region.code);
               th.appendChild(btn);
               tr.appendChild(th);
-              tr.appendChild(el("td", null, formatMHz(region.start, 3) + "–" + formatMHz(region.end, 3)));
-              tr.appendChild(el("td", null, String(res.geo.count)));
-              tr.appendChild(el("td", null, res.slot + " (" + formatMHz(res.freq, 4) + ")"));
+              tr.appendChild(el("td", { "data-label": "Band (MHz)" }, formatMHz(region.start, 3) + "–" + formatMHz(region.end, 3)));
+              tr.appendChild(el("td", { "data-label": "Slots" }, String(res.geo.count)));
+              tr.appendChild(el("td", { "data-label": "Default slot (MHz)" }, res.slot + " (" + formatMHz(res.freq, 4) + ")"));
+              // one unbreakable item per overlap, so an entry never splits across lines
               var ov = overlapsOf(region, cl.regions);
-              tr.appendChild(el("td", { class: "txt" }, ov.length ? ov.join(", ") : "None"));
+              var ovTd = el("td", { class: "txt ov-cell", "data-label": "Overlaps with" });
+              if (ov.length) {
+                var ul = el("ul", { class: "ov-list" });
+                ov.forEach(function (o) { ul.appendChild(el("li", null, o)); });
+                ovTd.appendChild(ul);
+              } else {
+                ovTd.textContent = "None";
+              }
+              tr.appendChild(ovTd);
               body.appendChild(tr);
             });
             table.appendChild(body);
