@@ -60,6 +60,37 @@ function makePacket(o) {
   return { view: Int16Array.from(out), cfg: { fs, bw, sf } };
 }
 
+function makeNarrowband(o) {
+  o = o || {};
+  const fs = 250000, bw = 62500, sf = 8, offset = 90000;
+  const symbols = o.symbols || 64, seed = o.seed || 7, noise = o.noise || 0.01, amp = 20000;
+  const M = 1 << sf, N = Math.round(M * fs / bw);
+  const total = Math.round(fs * 0.5);
+  const out = new Float64Array(2 * total);
+  const rnd = rng(seed);
+  const gauss = () => {
+    let u = 0, v = 0;
+    while (!u) u = rnd();
+    while (!v) v = rnd();
+    return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+  };
+  for (let i = 0; i < total; i++) {
+    out[2 * i] = gauss() * noise * amp;
+    out[2 * i + 1] = gauss() * noise * amp;
+  }
+  const rate = bw / (N / fs);
+  let idx = 20000;
+  for (let j = 0; j < symbols; j++) {
+    for (let k = 0; k < N; k++, idx++) {
+      const t = k / fs;
+      const ph = 2 * Math.PI * (-bw / 2 * t + 0.5 * rate * t * t + offset * t);
+      out[2 * idx] += Math.cos(ph) * amp;
+      out[2 * idx + 1] += Math.sin(ph) * amp;
+    }
+  }
+  return { view: Int16Array.from(out), fs, bw, sf, offset };
+}
+
 function analyse(pkt) {
   const cfg = pkt.cfg, p = DSP.params(cfg);
   const a = DSP.analyzePacket(pkt.view, 'iq16', 0, cfg, p, { preamble: 8, anchor: 8, maxSymbols: 512 });
@@ -120,6 +151,27 @@ ok('filename hints parse k/M units and a .bin raw file', () => {
   assert.strictEqual(r.fmt, 'iq16');
   assert.strictEqual(r.fs, 250000);
   assert.strictEqual(r.centerHz, 869525000);
+});
+
+
+ok('Search traces identifies a BW62.5 SF8 chirp at +90 kHz', () => {
+  const p = makeNarrowband();
+  const rows = DSP.searchTraces(p.view, 'iq16', p.fs, 10, { nameBw: 62500, captureCentre: 0 });
+  const row = rows.find(r => Math.abs(r.centre - 90000) < 12000 && Math.abs(r.bw - 62500) < 8000);
+  assert(row, 'no 62.5 kHz row: ' + JSON.stringify(rows.map(r => ({ centre: r.centre, bw: r.bw, sf: r.sf }))));
+  assert.strictEqual(row.sf, 8);
+  assert.strictEqual(row.sources.bw, 'measured');
+});
+
+
+ok('drift axis uses round steps and does not force zero', () => {
+  const a = DSP.niceAxis(2942, 3004);
+  assert(a.lo <= 2942 && a.hi >= 3004, 'range ' + JSON.stringify(a));
+  assert(a.lo > 0, 'axis should not include 0 here: ' + JSON.stringify(a));
+  const mant = a.step / Math.pow(10, Math.floor(Math.log10(a.step)));
+  assert([1, 2, 5].includes(Math.round(mant)), 'step ' + a.step);
+  assert.strictEqual(a.lo, Math.round(a.lo / a.step) * a.step);
+  assert.strictEqual(a.hi, Math.round(a.hi / a.step) * a.step);
 });
 
 const real = process.env.REAL_CAPTURE;

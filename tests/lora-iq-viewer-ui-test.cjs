@@ -54,6 +54,23 @@ function statusHas(page, text) {
   return page.waitForFunction(t => document.querySelector('#status').textContent.includes(t), text, { timeout: 30000 });
 }
 
+async function loadPair(page, dir, metaFileName) {
+  const baseName = metaFileName.slice(0, -'.sigmf-meta'.length);
+  await page.setInputFiles('#file', [path.join(dir, metaFileName), path.join(dir, baseName + '.sigmf-data')]);
+  await statusHas(page, 'Loaded SigMF pair');
+}
+
+async function searchRows(page) {
+  await page.click('#search');
+  await page.waitForFunction(() => document.querySelector('#progress').hidden &&
+    document.querySelectorAll('#traceRows tr').length > 0, null, { timeout: 30000 });
+  return page.$$eval('#traceRows tr', rows => rows.map((tr, index) => {
+    const c = Array.from(tr.children).map(td => td.textContent);
+    return { index, time: parseFloat(c[1]), centre: parseFloat(c[2]), bw: parseFloat(c[3]),
+             sf: c[4] === '?' ? null : Number(c[4]) };
+  }));
+}
+
 (async () => {
   const browser = await chromium.launch({
     headless: true,
@@ -65,17 +82,28 @@ function statusHas(page, text) {
   page.on('console', m => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
   await page.goto('file://' + htmlPath.replace(/\\/g, '/'));
   await page.waitForTimeout(300);
+  await page.evaluate(() => {
+    window.__progress = [];
+    const box = document.querySelector('#progress');
+    new MutationObserver(() => {
+      if (!box.hidden) window.__progress.push(document.querySelector('#progressText').textContent);
+    }).observe(box, { attributes: true, childList: true, subtree: true, characterData: true });
+  });
 
-  // Multi-file chooser: SigMF pair.
+  // Multi-file chooser: SigMF pair, with progress stages.
   await page.setInputFiles('#file', [metaPath, dataPath]);
   await statusHas(page, 'Loaded SigMF pair');
+  const progressSeen = await page.evaluate(() => window.__progress);
+  assert(progressSeen.some(t => /Reading/.test(t)), 'progress should show file read: ' + progressSeen);
+  assert(progressSeen.some(t => /Building view|Searching traces|Finding packets/.test(t)), 'progress stages: ' + progressSeen);
+  assert(await page.evaluate(() => document.querySelector('#progress').hidden), 'progress hidden after load');
   assert.strictEqual(await page.inputValue('#centre'), String(Math.round(expectedCentre)));
   assert((await page.textContent('#info')).includes(dataName), 'pair info');
   console.log('ok chooser loads a SigMF pair');
 
   // WAV alone.
   await page.setInputFiles('#file', wavPath);
-  await page.waitForFunction(() => document.querySelector('#info').textContent.includes('.wav'), null, { timeout: 30000 });
+  await page.waitForFunction(() => /Loaded .*\.wav|Could not read/.test(document.querySelector('#status').textContent), null, { timeout: 30000 });
   const wavStatus = await page.textContent('#status');
   assert(wavStatus.includes('Loaded ' + wavName), 'wav status');
   assert(!/Warning: no sample rate|no centre frequency/.test(wavStatus), 'wav should not warn: ' + wavStatus);
@@ -127,6 +155,42 @@ function statusHas(page, text) {
   });
   await statusHas(page, 'SigMF data without its .sigmf-meta');
   console.log('ok lone .sigmf-data warns');
+
+  // Search traces bandwidth: ref2 metadata, fd11 measured, rxrep name fallback.
+  const ref2Meta = names.find(n => n.startsWith('rfsw-ref2') && n.endsWith('.sigmf-meta'));
+  const fd11Meta = names.find(n => n.startsWith('rfsw-fd11') && n.endsWith('.sigmf-meta'));
+  if (ref2Meta && fd11Meta) {
+    await page.evaluate(() => { window.__progress = []; });
+    await loadPair(page, sampleDir, ref2Meta);
+    let rows = await searchRows(page);
+    let hit = rows.find(r => Math.abs(r.bw - 62.5) < 5 && Math.abs(r.centre - 93) < 10 && r.sf === 8);
+    assert(hit, 'ref2 row: ' + JSON.stringify(rows));
+    await page.click('#traceRows tr:nth-child(' + (hit.index + 1) + ')');
+    await statusHas(page, 'bandwidth 62.5 kHz');
+    let traceStatus = await page.textContent('#status');
+    assert(/bandwidth 62\.5 kHz \((metadata|measured)\)/.test(traceStatus), traceStatus);
+    assert(/centre \+93\.0 kHz/.test(traceStatus), traceStatus);
+    assert.strictEqual(await page.inputValue('#bw'), '62500');
+    assert.strictEqual(await page.inputValue('#sf'), '8');
+    console.log('ok Search traces finds ref2 at 62.5 kHz / +93 kHz / SF8');
+    const searchProgress = await page.evaluate(() => window.__progress);
+    assert(searchProgress.some(t => /Searching traces/.test(t)), 'search progress: ' + searchProgress);
+
+    await loadPair(page, sampleDir, fd11Meta);
+    rows = await searchRows(page);
+    assert(rows.some(r => Math.abs(r.bw - 250) < 5), 'fd11 250 kHz row: ' + JSON.stringify(rows));
+    console.log('ok Search traces reads fd11 at 250 kHz');
+
+    await loadPair(page, sampleDir, metaName);
+    rows = await searchRows(page);
+    assert(rows.some(r => Math.abs(r.bw - 250) < 5), 'rxrep 250 kHz row: ' + JSON.stringify(rows));
+    hit = rows.find(r => Math.abs(r.bw - 250) < 5);
+    await page.click('#traceRows tr:nth-child(' + (hit.index + 1) + ')');
+    await statusHas(page, 'bandwidth 250.0 kHz');
+    traceStatus = await page.textContent('#status');
+    assert(/bandwidth 250\.0 kHz \(file name\)/.test(traceStatus), traceStatus);
+    console.log('ok Search traces reads the weak rxrep burst at 250 kHz from the name');
+  }
 
   // Synthetic demo and optional screenshots.
   await page.click('#demo');

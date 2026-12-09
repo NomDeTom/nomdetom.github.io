@@ -105,6 +105,16 @@
     pointer-events: none;
   }
   body.dragging #dropOverlay { display: flex; }
+  .progress { margin: 10px 0 4px; }
+  .progress[hidden] { display: none; }
+  .progress-track {
+    height: 8px;
+    background: var(--field-bg);
+    border: 1px solid var(--border);
+    overflow: hidden;
+  }
+  #progressFill { display: block; height: 100%; width: 0; background: var(--accent); transition: width .08s linear; }
+  .progress-text { margin-top: 4px; font-size: 12px; color: var(--muted); }
   #howto summary {
     cursor: pointer;
     font-size: 1.05rem;
@@ -179,6 +189,10 @@
       <button id="choose" type="button">Choose files…</button>
       <span class="hint">Drop captures anywhere on the page.</span>
       <input type="file" id="file" multiple hidden>
+    </div>
+    <div id="progress" class="progress" hidden>
+      <div class="progress-track"><span id="progressFill"></span></div>
+      <div id="progressText" class="progress-text"></div>
     </div>
     <div class="grid">
       <label>Format
@@ -474,6 +488,10 @@ const DSP = (function () {
 
   function scaleFor(fmt) { return fmt === 'iq16' ? 1 / 32768 : 1 / 128; }
 
+  function yieldFrame() {
+    return new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 0)));
+  }
+
   function fft(re, im) {
     const n = re.length;
     for (let i = 1, j = 0; i < n; i++) {
@@ -704,6 +722,21 @@ const DSP = (function () {
     }
     const den = n * sxx - sx * sx;
     return den ? (n * sxy - sx * sy) / den : 0;
+  }
+
+  function niceAxis(minV, maxV) {
+    if (!isFinite(minV) || !isFinite(maxV)) { minV = 0; maxV = 1; }
+    if (maxV - minV < 1e-9) maxV = minV + 1;
+    const pad = (maxV - minV) * 0.08;
+    minV -= pad; maxV += pad;
+    const raw = (maxV - minV) / 4;
+    const pow = Math.pow(10, Math.floor(Math.log10(raw)));
+    const n = raw / pow;
+    const step = (n <= 1 ? 1 : n <= 2 ? 2 : n <= 5 ? 5 : 10) * pow;
+    let lo = Math.floor(minV / step) * step;
+    let hi = Math.ceil(maxV / step) * step;
+    if (hi === lo) hi = lo + step;
+    return { lo, hi, step, decimals: Math.max(0, -Math.floor(Math.log10(step))) };
   }
 
   function medianOf(a) {
@@ -1058,12 +1091,30 @@ const DSP = (function () {
     const db = new Float64Array(n);
     for (let k = 0; k < n; k++) db[k] = 10 * Math.log10(m[k] + 1e-30);
     const floor = percentile(db, 0.10), peak = percentile(db, 1.0);
-    const thr = Math.max(floor + 6, peak - 12);
-    let lo = -1, hi = -1;
-    for (let k = 0; k < n; k++) if (db[k] > thr) { if (lo < 0) lo = k; hi = k; }
-    if (lo < 0 || hi <= lo) { lo = 0; hi = n - 1; } // flat PSD (a chirp filling the capture): whole span
+    const thr = Math.max(floor + 4, peak - 12);
+    let peakBin = 0;
+    for (let k = 0; k < n; k++) if (db[k] > db[peakBin]) peakBin = k;
+    // Keep the strongest contiguous run and ignore narrow spurs elsewhere.
+    const runs = [];
+    let start = -1, last = -1;
+    for (let k = 0; k < n; k++) {
+      if (db[k] > thr) {
+        if (start < 0) start = k;
+        else if (k - last > 2) { runs.push([start, last]); start = k; }
+        last = k;
+      }
+    }
+    if (start >= 0) runs.push([start, last]);
+    if (!runs.length) return null;
+    let best = runs[0], bestScore = -Infinity;
+    for (const [a, b] of runs) {
+      let score = 0;
+      for (let k = a; k <= b; k++) score += Math.max(0, db[k] - thr);
+      if (a <= peakBin && peakBin <= b) score *= 1.25;
+      if (score > bestScore) { bestScore = score; best = [a, b]; }
+    }
     const fk = k => (k - n / 2) * fs / n;
-    const flo = fk(lo), fhi = fk(hi);
+    const flo = fk(best[0]), fhi = fk(best[1]);
     return { lo: flo, hi: fhi, centre: (flo + fhi) / 2, bw: fhi - flo, floor, peak, thr };
   }
 
@@ -1073,10 +1124,11 @@ const DSP = (function () {
   function bwFromSlope(slope, fs, measured) {
     let best = null;
     for (const bw of [31250, 62500, 125000, 250000]) { // no 500 kHz preset is in use on these benches
-      if (bw > fs + 1 || bw < 0.6 * measured) continue;
+      if (bw > fs + 1) continue;
       const sfx = Math.log2(bw * bw / slope), sf = Math.round(sfx);
       if (sf < 5 || sf > 12 || Math.abs(sfx - sf) > 0.15) continue;
-      if (!best || bw > best.bw) best = { bw, sf };
+      const score = Math.abs(Math.log2(bw / Math.max(measured, 1)));
+      if (!best || score < best.score) best = { bw, sf, score };
     }
     return best;
   }
@@ -1126,7 +1178,11 @@ const DSP = (function () {
   }
 
   /* Every energy burst in the file, with centre, bandwidth and an SF estimate. */
-  function searchTraces(view, fmt, fs, maxTraces) {
+  function searchTraces(view, fmt, fs, maxTraces, opts) {
+    opts = opts || {};
+    const nameBw = opts.nameBw || null;
+    const annotations = opts.annotations || [];
+    const captureCentre = opts.captureCentre || 0;
     const total = Math.floor(view.length / 2);
     const block = Math.max(64, Math.round(fs / 8000));
     const nb = Math.floor(total / block);
@@ -1152,7 +1208,7 @@ const DSP = (function () {
     for (let b = 0; b < nb; b++) powers[b] = sm[b];
     const floor = percentile(powers, 0.20), top = percentile(powers, 1.0);
     if (top <= floor * 1.5) return [];
-    const thr = floor * 31.6; // 15 dB above the floor, independent of the strongest burst
+    const thr = floor * 4; // 6 dB above the floor: short weak LONG_FAST bursts are still visible
     const regions = [];
     let inreg = false, first = 0, last = -1;
     for (let b = 0; b < nb; b++) {
@@ -1173,13 +1229,135 @@ const DSP = (function () {
       if (!psd) continue;
       const band = traceBand(psd, fs);
       if (!band) continue;
+      const strength = 10 * Math.log10((meanPower(view, fmt, a, b) + 1e-30) / (floor + 1e-30));
       let sfEst = traceSf(view, fmt, a, b, fs, Math.max(band.bw, 1000));
       const fit = sfEst ? bwFromSlope(sfEst.slope, fs, band.bw) : null;
-      if (fit) { band.bw = fit.bw; sfEst = { sf: fit.sf, slope: sfEst.slope }; }
-      else sfEst = null; // no standard SF/BW fits the slope: not a clean LoRa trace
+      let centre = band.centre, bw = fit ? fit.bw : band.bw, sf = fit ? fit.sf : null;
+      let bwSource = 'measured', centreSource = 'measured';
+      let sfSource = fit ? 'measured' : null;
+      let label = null;
+
+      // A SigMF annotation carries measured band edges and a label; prefer it
+      // when its band overlaps this burst.
+      for (const ann of annotations) {
+        const lo = ann['core:freq_lower_edge'], hi = ann['core:freq_upper_edge'];
+        if (lo == null || hi == null) continue;
+        const a0 = ann['core:sample_start'] || 0, ac = ann['core:sample_count'];
+        if (a < a0 || (ac != null && a >= a0 + ac)) continue;
+        const annBw = hi - lo, annCentre = (hi + lo) / 2 - captureCentre;
+        if (Math.abs(annCentre - band.centre) <= Math.max(annBw, band.bw)) {
+          centre = annCentre; bw = annBw; label = ann['core:label'] || null;
+          bwSource = centreSource = sfSource = 'metadata';
+          const m = /SF(\d+)/i.exec(label || '');
+          if (m) sf = +m[1];
+          else if (sfEst) { const f2 = bwFromSlope(sfEst.slope, fs, bw); if (f2) sf = f2.sf; }
+          break;
+        }
+      }
+      // A weak burst can be too small for a trustworthy occupied-band estimate;
+      // use the receiver bandwidth from the name and label it as such.
+      if (bwSource === 'measured' && nameBw && strength < 12) {
+        bw = nameBw; bwSource = 'file name';
+        if (sfEst) { const f2 = bwFromSlope(sfEst.slope, fs, bw); if (f2) { sf = f2.sf; } }
+      }
+      out.push({ start: a, time: a / fs, dur, centre, bw, sf, strength, label,
+                 sources: { bw: bwSource, sf: sfSource, centre: centreSource } });
+      if (out.length >= (maxTraces || 60)) break;
+    }
+    out.sort((x, y) => x.time - y.time);
+    return out;
+  }
+
+  async function searchTracesAsync(view, fmt, fs, maxTraces, opts, onProgress) {
+    opts = opts || {};
+    const nameBw = opts.nameBw || null;
+    const annotations = opts.annotations || [];
+    const captureCentre = opts.captureCentre || 0;
+    const progress = f => { if (onProgress) onProgress(Math.max(0, Math.min(1, f))); };
+    const total = Math.floor(view.length / 2);
+    const block = Math.max(64, Math.round(fs / 8000));
+    const nb = Math.floor(total / block);
+    if (nb < 8) return [];
+    const sc = scaleFor(fmt), powers = new Float64Array(nb);
+    for (let b = 0; b < nb; b++) {
+      let e = 0;
+      const base = 2 * b * block, end = Math.min(2 * total, base + 2 * block);
+      for (let i = base; i < end; i += 2) {
+        const r = view[i] * sc, q = view[i + 1] * sc;
+        e += r * r + q * q;
+      }
+      powers[b] = e / block;
+      if ((b & 2047) === 0) { progress(0.35 * b / nb); await yieldFrame(); }
+    }
+    // Smooth over about 20 ms: a narrow receiver filter makes a chirp's power pulse once per sweep.
+    const sw = Math.max(1, Math.round(0.02 * fs / block)), sm = new Float64Array(nb);
+    let acc = 0;
+    for (let b = 0; b < nb; b++) {
+      acc += powers[b];
+      if (b >= sw) acc -= powers[b - sw];
+      sm[Math.max(0, b - (sw >> 1))] = acc / Math.min(b + 1, sw);
+    }
+    for (let b = 0; b < nb; b++) powers[b] = sm[b];
+    progress(0.38); await yieldFrame();
+    const floor = percentile(powers, 0.20), top = percentile(powers, 1.0);
+    if (top <= floor * 1.5) return [];
+    const thr = floor * 4; // 6 dB above the floor: short weak LONG_FAST bursts are still visible
+    const regions = [];
+    let inreg = false, first = 0, last = -1;
+    for (let b = 0; b < nb; b++) {
+      if (powers[b] > thr) {
+        if (!inreg) { inreg = true; first = b; }
+        last = b;
+      } else if (inreg && b - last > sw) {
+        regions.push([first * block, (last + 1) * block]);
+        inreg = false;
+      }
+    }
+    if (inreg) regions.push([first * block, (last + 1) * block]);
+    const out = [];
+    for (let ri = 0; ri < regions.length; ri++) {
+      const [a, b] = regions[ri];
+      progress(0.4 + 0.6 * ri / Math.max(1, regions.length));
+      await yieldFrame();
+      const dur = (b - a) / fs;
+      if (dur < 0.02) continue;
+      const psd = psdAt(view, fmt, a, b);
+      if (!psd) continue;
+      const band = traceBand(psd, fs);
+      if (!band) continue;
       const strength = 10 * Math.log10((meanPower(view, fmt, a, b) + 1e-30) / (floor + 1e-30));
-      out.push({ start: a, time: a / fs, dur, centre: band.centre, bw: band.bw,
-                 sf: sfEst ? sfEst.sf : null, strength });
+      let sfEst = traceSf(view, fmt, a, b, fs, Math.max(band.bw, 1000));
+      const fit = sfEst ? bwFromSlope(sfEst.slope, fs, band.bw) : null;
+      let centre = band.centre, bw = fit ? fit.bw : band.bw, sf = fit ? fit.sf : null;
+      let bwSource = 'measured', centreSource = 'measured';
+      let sfSource = fit ? 'measured' : null;
+      let label = null;
+
+      // A SigMF annotation carries measured band edges and a label; prefer it
+      // when its band overlaps this burst.
+      for (const ann of annotations) {
+        const lo = ann['core:freq_lower_edge'], hi = ann['core:freq_upper_edge'];
+        if (lo == null || hi == null) continue;
+        const a0 = ann['core:sample_start'] || 0, ac = ann['core:sample_count'];
+        if (a < a0 || (ac != null && a >= a0 + ac)) continue;
+        const annBw = hi - lo, annCentre = (hi + lo) / 2 - captureCentre;
+        if (Math.abs(annCentre - band.centre) <= Math.max(annBw, band.bw)) {
+          centre = annCentre; bw = annBw; label = ann['core:label'] || null;
+          bwSource = centreSource = sfSource = 'metadata';
+          const m = /SF(\d+)/i.exec(label || '');
+          if (m) sf = +m[1];
+          else if (sfEst) { const f2 = bwFromSlope(sfEst.slope, fs, bw); if (f2) sf = f2.sf; }
+          break;
+        }
+      }
+      // A weak burst can be too small for a trustworthy occupied-band estimate;
+      // use the receiver bandwidth from the name and label it as such.
+      if (bwSource === 'measured' && nameBw && strength < 12) {
+        bw = nameBw; bwSource = 'file name';
+        if (sfEst) { const f2 = bwFromSlope(sfEst.slope, fs, bw); if (f2) { sf = f2.sf; } }
+      }
+      out.push({ start: a, time: a / fs, dur, centre, bw, sf, strength, label,
+                 sources: { bw: bwSource, sf: sfSource, centre: centreSource } });
       if (out.length >= (maxTraces || 60)) break;
     }
     out.sort((x, y) => x.time - y.time);
@@ -1187,14 +1365,14 @@ const DSP = (function () {
   }
 
   return { fft, params, makeChirp, dechirpSymbol, detectPackets, analyzePacket, analyzeDrift, powerRegionStarts, fitSlopeRobust,
-           waterfallData, fitSlope, scaleFor, searchTraces };
+           waterfallData, fitSlope, niceAxis, scaleFor, searchTraces, searchTracesAsync, traceBand, traceSf, bwFromSlope };
 })();
 // END DSP
 
 (function () {
   'use strict';
   const els = {};
-  ['dechirpFollow', 'file', 'choose', 'fmt', 'fs', 'sf', 'bw', 'centre', 'preamble', 'anchor', 'dbspan', 'fft',
+  ['dechirpFollow', 'file', 'choose', 'progress', 'progressFill', 'progressText', 'fmt', 'fs', 'sf', 'bw', 'centre', 'preamble', 'anchor', 'dbspan', 'fft',
    'detect', 'demo', 'search', 'packets', 'startTime', 'useStart', 'zoomPacket', 'info', 'status',
    'hintWarn', 'traceTable', 'traceRows',
    'waterfall', 'zoomIn', 'zoomOut', 'fit', 'viewLabel',
@@ -1203,7 +1381,7 @@ const DSP = (function () {
   const state = {
     buffer: null, view: null, fmt: 'iq8', total: 0,
     viewStart: 0, viewEnd: 0, packets: [], traces: [], analysis: null, drift: null,
-    packetStart: 0, driftStart: 0, drag: null, pendingRender: false, fileName: "", centerHz: 0
+    packetStart: 0, driftStart: 0, drag: null, pendingRender: false, fileName: "", centerHz: 0, nameBw: null
   };
 
   const CMAP = [
@@ -1229,6 +1407,44 @@ const DSP = (function () {
     els.status.className = 'status' + (cls ? ' ' + cls : '');
   }
 
+  function showProgress(stage, pct) {
+    els.progress.hidden = false;
+    els.progressFill.style.width = Math.max(0, Math.min(100, pct)).toFixed(1) + '%';
+    els.progressText.textContent = stage + ' ' + Math.round(Math.max(0, Math.min(100, pct))) + '%';
+  }
+
+  function hideProgress() {
+    els.progress.hidden = true;
+    els.progressFill.style.width = '0%';
+    els.progressText.textContent = '';
+  }
+
+  function nextPaint() {
+    return new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 0)));
+  }
+
+  async function readFileProgress(file) {
+    if (!file.stream) return file.arrayBuffer();
+    const reader = file.stream().getReader();
+    const chunks = [];
+    let loaded = 0, painted = 0;
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      chunks.push(value);
+      loaded += value.length;
+      showProgress('Reading ' + file.name, file.size ? loaded / file.size * 100 : 100);
+      if (loaded - painted >= 2 * 1024 * 1024 || loaded === file.size) {
+        painted = loaded;
+        await nextPaint();
+      }
+    }
+    const out = new Uint8Array(loaded);
+    let off = 0;
+    for (const chunk of chunks) { out.set(chunk, off); off += chunk.length; }
+    return out.buffer;
+  }
+
   function setup(canvas) {
     const dpr = window.devicePixelRatio || 1;
     const w = Math.max(200, canvas.clientWidth);
@@ -1251,6 +1467,14 @@ const DSP = (function () {
   }
 
   /* Format from the extension, sample rate and bandwidth from _fs<rate>_bw<bw>. */
+  function bandwidthHint(name) {
+    const m = /_bw([0-9.]+)([kKmMgG]?)/i.exec(name || '');
+    if (!m) return null;
+    const mult = s => (s === 'k' || s === 'K') ? 1e3 : (s === 'm' || s === 'M') ? 1e6
+      : (s === 'g' || s === 'G') ? 1e9 : 1;
+    return parseFloat(m[1]) * mult(m[2]);
+  }
+
   /* Format from the extension or name tokens; rate, bandwidth and centre
      frequency from the _fs<rate>_bw<bw>_f<MHz>M tag. */
   function applyFileHints(name) {
@@ -1277,6 +1501,7 @@ const DSP = (function () {
     } else {
       state.centerHz = +els.centre.value || 0;
     }
+    state.nameBw = tagSet ? parseFloat(m[3]) * mult(m[4]) : bandwidthHint(name);
     if (!tagSet && !freqSet) {
       els.hintWarn.textContent = 'No _fs<rate>_bw<bw>_f<MHz>M tag in the filename: sample rate, bandwidth and centre frequency below are a guess.';
       els.hintWarn.style.display = 'block';
@@ -1322,19 +1547,37 @@ const DSP = (function () {
     return w;
   }
 
-  function finishLoad(note, warnings) {
-    fitView();
-    state.traces = [];
-    try { state.traces = DSP.searchTraces(state.view, state.fmt, +els.fs.value, 60); } catch (e) { state.traces = []; }
-    renderTraces();
-    const fitted = state.traces.filter(t => t.sf != null);
-    if (fitted.length) applyTraceAt(fitted.reduce((x, y) => (y.dur > x.dur ? y : x)).start);
-    findPackets();
-    const found = els.status.textContent;
-    let msg = note || '';
-    if (warnings && warnings.length) msg += ' Warning: ' + warnings.join('; ') + '.';
-    if (found) msg += ' ' + found;
-    setStatus(msg, els.status.classList.contains('err') ? 'err' : (warnings && warnings.length ? 'warn' : 'ok'));
+  async function finishLoad(note, warnings) {
+    try {
+      showProgress('Building view', 0);
+      await nextPaint();
+      fitView();
+      showProgress('Building view', 15);
+      await nextPaint();
+      showProgress('Searching traces', 20);
+      await nextPaint();
+      state.traces = [];
+      try {
+        state.traces = await DSP.searchTracesAsync(state.view, state.fmt, +els.fs.value, 60,
+          { nameBw: state.nameBw, annotations: state.meta && state.meta.annotations, captureCentre: state.centerHz },
+          f => showProgress('Searching traces', 20 + 35 * f));
+      } catch (e) { state.traces = []; }
+      renderTraces();
+      const fitted = state.traces.filter(t => t.sf != null);
+      if (fitted.length) applyTraceAt(fitted.reduce((x, y) => (y.dur > x.dur ? y : x)).start);
+      showProgress('Finding packets', 60);
+      await nextPaint();
+      findPackets();
+      showProgress('Rendering', 92);
+      await nextPaint();
+      const found = els.status.textContent;
+      let msg = note || '';
+      if (warnings && warnings.length) msg += ' Warning: ' + warnings.join('; ') + '.';
+      if (found) msg += ' ' + found;
+      setStatus(msg, els.status.classList.contains('err') ? 'err' : (warnings && warnings.length ? 'warn' : 'ok'));
+    } finally {
+      hideProgress();
+    }
   }
 
   async function loadFile(file, extraWarning) {
@@ -1342,7 +1585,7 @@ const DSP = (function () {
     const hint = applyFileHints(file.name);
     setStatus('Reading ' + file.name + ' …');
     try {
-      state.buffer = await file.arrayBuffer();
+      state.buffer = await readFileProgress(file);
       let parsed = null;
       if (window.IQReaders) { try { parsed = IQReaders.parse(file.name, state.buffer); } catch (e) { parsed = null; } }
       if (parsed) applyParsed(parsed, file.name); else rebuildView();
@@ -1358,8 +1601,9 @@ const DSP = (function () {
       if (parsed && parsed.source === 'sigmf') note = 'Loaded SigMF archive ' + file.name + '.';
       else if (set.length) note = 'Loaded ' + file.name + '; ' + set.join(', ') + ' set from the file name.';
       else note = 'Loaded ' + file.name + '.';
-      finishLoad(note, warnings);
+      await finishLoad(note, warnings);
     } catch (e) {
+      hideProgress();
       setStatus('Could not read: ' + e.message, 'err');
     }
   }
@@ -1378,17 +1622,19 @@ const DSP = (function () {
       return;
     }
     if (metaF && dataF && window.IQReaders) {
+      state.nameBw = bandwidthHint(dataF.name);
       setStatus('Reading SigMF pair …');
       try {
         const meta = JSON.parse(await metaF.text());
-        const data = await dataF.arrayBuffer();
+        const data = await readFileProgress(dataF);
         const parsed = IQReaders.parseSigmf(meta, data);
         applyParsed(parsed, dataF.name);
         const warnings = metadataWarnings({
           fsFromFile: parsed.fsFromFile, centreFromFile: parsed.centreFromFile
         });
-        finishLoad('Loaded SigMF pair ' + dataF.name + ' + ' + metaF.name + '.', warnings);
+        await finishLoad('Loaded SigMF pair ' + dataF.name + ' + ' + metaF.name + '.', warnings);
       } catch (err) {
+        hideProgress();
         setStatus('Could not read SigMF pair: ' + err.message, 'err');
       }
       return;
@@ -1578,13 +1824,24 @@ const DSP = (function () {
     state.viewEnd = Math.min(state.total, Math.round((t.time + t.dur + pad) * fs));
     renderWaterfall();
     if (t.sf != null) analyze(t.start);
+    const src = t.sources || {};
+    const centre = (t.centre / 1000).toFixed(1);
+    setStatus('Trace at ' + t.time.toFixed(3) + ' s: bandwidth ' + (t.bw / 1000).toFixed(1) +
+      ' kHz (' + (src.bw || 'measured') + '), SF' + (t.sf == null ? '?' : t.sf) +
+      ' (' + (src.sf || 'measured') + '), centre ' + (t.centre >= 0 ? '+' : '') + centre +
+      ' kHz (' + (src.centre || 'measured') + ')' +
+      (t.label ? ' — ' + t.label : '') + '.', 'ok');
   }
 
-  function runSearch() {
+  async function runSearch() {
     if (!state.view || !state.total) return;
     setStatus('Searching for traces …');
     try {
-      state.traces = DSP.searchTraces(state.view, state.fmt, +els.fs.value, 60);
+      showProgress('Searching traces', 0);
+      await nextPaint();
+      state.traces = await DSP.searchTracesAsync(state.view, state.fmt, +els.fs.value, 60,
+        { nameBw: state.nameBw, annotations: state.meta && state.meta.annotations, captureCentre: state.centerHz },
+        f => showProgress('Searching traces', 100 * f));
       renderTraces();
       setStatus('Found ' + state.traces.length + ' trace' +
         (state.traces.length === 1 ? '' : 's') + '.', state.traces.length ? 'ok' : 'err');
@@ -1592,6 +1849,8 @@ const DSP = (function () {
       state.traces = [];
       renderTraces();
       setStatus('Search failed: ' + e.message, 'err');
+    } finally {
+      hideProgress();
     }
   }
 
@@ -1809,25 +2068,25 @@ const DSP = (function () {
     }
     const ana = state.analysis;
     const carrier = ana && ana.timing && Number.isFinite(ana.timing.carrierHz) ? ana.timing.carrierHz : 0;
-    let lo = Math.min(0, carrier), hi = Math.max(0, carrier);
-    points.forEach(q => { lo = Math.min(lo, q.y); hi = Math.max(hi, q.y); });
-    if (hi - lo < 5) { hi += 2.5; lo -= 2.5; }
-    const pad = Math.max(2, (hi - lo) * 0.1);
-    lo -= pad; hi += pad;
+    let minV = carrier, maxV = carrier;
+    points.forEach(q => { minV = Math.min(minV, q.y); maxV = Math.max(maxV, q.y); });
+    const axis = DSP.niceAxis(minV, maxV);
+    const lo = axis.lo, hi = axis.hi, step = axis.step, decimals = axis.decimals;
     const xMax = Math.max(...points.map(q => q.t));
     const X = t => m.l + (t / xMax) * pw;
     const Y = v => m.t + (1 - (v - lo) / (hi - lo)) * ph;
 
     ctx.font = '11px ui-monospace, Consolas, monospace';
-    for (let i = 0; i <= 4; i++) {
-      const v = lo + (i / 4) * (hi - lo);
+    for (let v = lo; v <= hi + step * 0.5; v += step) {
       const y = Y(v);
-      drawText(ctx, v.toFixed(0), m.l - 8, y, 'right');
+      drawText(ctx, v.toFixed(decimals), m.l - 8, y, 'right');
       ctx.strokeStyle = '#1c2632';
       ctx.beginPath(); ctx.moveTo(m.l, y); ctx.lineTo(m.l + pw, y); ctx.stroke();
     }
-    ctx.strokeStyle = '#334255';
-    ctx.beginPath(); ctx.moveTo(m.l, Y(0)); ctx.lineTo(m.l + pw, Y(0)); ctx.stroke();
+    if (lo <= 0 && hi >= 0) {
+      ctx.strokeStyle = '#334255';
+      ctx.beginPath(); ctx.moveTo(m.l, Y(0)); ctx.lineTo(m.l + pw, Y(0)); ctx.stroke();
+    }
     for (let i = 0; i <= 4; i++) {
       const t = (i / 4) * xMax;
       const x = X(t);
@@ -1960,6 +2219,7 @@ const DSP = (function () {
       state.fmt = 'iq16';
       state.total = Math.floor(iq.length / 2);
       state.centerHz = 0;
+      state.nameBw = null;
       els.centre.value = '0';
       state.meta = null; state.drops = []; state.segments = [];
       els.fmt.value = 'iq16'; els.fs.value = '250000'; els.bw.value = '250000';
