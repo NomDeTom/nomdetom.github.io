@@ -16,6 +16,7 @@
     --accent: #1d6b43;
     --accent-soft: #eef6ef;
     --error-text: #8c1d1d;
+    --warn-text: #8a5a00;
     --plot-bg: #070a0e;
     --plot-edge: #1c2632;
   }
@@ -30,6 +31,7 @@
     --accent: #81d39d;
     --accent-soft: #23362a;
     --error-text: #ffb4b4;
+    --warn-text: #f2cf70;
     --plot-bg: #070a0e;
     --plot-edge: #1c2632;
   }
@@ -87,18 +89,30 @@
   #waterfall.dragging { cursor: grabbing; }
   #dechirp { height: min(72vh, 720px); cursor: ns-resize; }
   #drift { height: 250px; }
-  #drop {
-    border: 1.5px dashed var(--border);
-    border-radius: 8px;
-    padding: 16px;
-    text-align: center;
-    color: var(--muted);
-    margin-bottom: 12px;
-    transition: .15s;
-  }
-  #drop.hot { border-color: var(--accent); background: var(--accent-soft); color: var(--text); }
-  .file { color: var(--accent); text-decoration: underline; cursor: pointer; }
   #file { display: none; }
+  #dropOverlay {
+    position: fixed;
+    inset: 0;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 100;
+    border: 4px dashed var(--accent);
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-size: 1.25rem;
+    font-weight: 600;
+    pointer-events: none;
+  }
+  body.dragging #dropOverlay { display: flex; }
+  #howto summary {
+    cursor: pointer;
+    font-size: 1.05rem;
+    font-weight: 600;
+    color: var(--text);
+  }
+  #howto summary::marker { color: var(--accent); }
+  #howto .howto-body { margin-top: 0.75rem; }
   .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
   label { display: flex; flex-direction: column; gap: 4px; color: var(--muted); font-size: 12px; }
   input, select, button {
@@ -117,6 +131,7 @@
   .inline { flex-direction: row; align-items: center; gap: 6px; }
   .info, .status { margin-top: 10px; font-size: 12.5px; color: var(--muted); }
   .status.err { color: var(--error-text); }
+  .status.warn { color: var(--warn-text); }
   .status.ok { color: var(--accent); }
   .swatch { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 5px; vertical-align: 0; }
   .traces { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 12.5px; }
@@ -141,6 +156,7 @@
 </style>
 </head>
 <body>
+<div id="dropOverlay" aria-hidden="true"><span>Drop captures to load</span></div>
 <main>
 <header>
   <h1>LoRa I/Q viewer</h1>
@@ -159,7 +175,11 @@
   </div>
 </header>
   <section class="panel">
-    <div id="drop">Drop a capture here, or <label class="file">choose a file<input type="file" id="file"></label></div>
+    <div class="row" style="margin-top:0">
+      <button id="choose" type="button">Choose files…</button>
+      <span class="hint">Drop captures anywhere on the page.</span>
+      <input type="file" id="file" multiple hidden>
+    </div>
     <div class="grid">
       <label>Format
         <select id="fmt">
@@ -170,6 +190,7 @@
       <label>Sample rate (Hz)<input id="fs" type="number" value="1000000" min="1000"></label>
       <label>Spreading factor<input id="sf" type="number" value="11" min="5" max="12"></label>
       <label>Bandwidth (Hz)<input id="bw" type="number" value="250000" min="1000"></label>
+      <label>Centre frequency (Hz)<input id="centre" type="number" value="0" min="0" step="1"></label>
       <label>Preamble symbols<input id="preamble" type="number" value="16" min="0"></label>
       <label>Anchor symbols<input id="anchor" type="number" value="8" min="1"></label>
       <label>dB span<input id="dbspan" type="number" value="55" min="10" max="120" title="waterfall and dechirp"></label>
@@ -196,9 +217,10 @@
     </table>
   </section>
 
-  <section class="panel" id="howto">
-    <div class="head"><h2>How to read this</h2></div>
-    <p>Drop a capture or press <strong>Load synthetic demo</strong>. The demo is generated in the page and has a known carrier offset and clock error, so you can see what a clean result looks like. Captures are read locally and never uploaded.</p>
+  <details class="panel" id="howto">
+    <summary>How to read this</summary>
+    <div class="howto-body">
+    <p>Drop a capture anywhere on the page, choose files, or press <strong>Load synthetic demo</strong>. The demo is generated in the page and has a known carrier offset and clock error, so you can see what a clean result looks like.</p>
     <h3>Waterfall</h3>
     <p>Power against frequency and time. Drag to pan in time and use the wheel to zoom. LoRa chirps appear as short diagonal streaks.</p>
     <h3>Dechirped packet</h3>
@@ -208,7 +230,16 @@
     <p><strong>What it cannot tell you.</strong> With only up-chirps through the payload, a carrier that moves during the packet also appears as timing, so the panel cannot separate the two without a known carrier. A payload symbol hides its integer bin behind the data, so the absolute payload offset keeps a ±1-bin ambiguity; the fractional part, the slope and the preamble-to-end change are the reliable numbers. The panel does not decode the payload.</p>
     <h3>Search traces</h3>
     <p>Finds power bursts without assuming a spreading factor or bandwidth, then estimates the centre, width, duration and spreading factor. Click a row to load it into the other panels.</p>
-  </section>
+    <h3>Accepted files and sidecars</h3>
+    <p>Drop files anywhere on the page, or use <strong>Choose files…</strong>. The chooser takes several files at once, so a SigMF pair can be selected together.</p>
+    <ul>
+      <li><strong>SigMF pair:</strong> a <code>.sigmf-meta</code> file and its <code>.sigmf-data</code> file, dropped or chosen together. The metadata sets the format, sample rate, centre frequency and any drop segments. A <code>.sigmf</code> tar archive is also accepted.</li>
+      <li><strong>WAV / RF64:</strong> a <code>.wav</code> file, using the <code>auxi</code> and <code>sigm</code> chunks when present.</li>
+      <li><strong>Raw I/Q:</strong> <code>.iq8</code>, <code>.iq16</code>, <code>.cs8</code>, <code>.cs16</code>, <code>.cu8</code>, <code>.cf32</code>, <code>.cfile</code>, <code>.fc32</code> and <code>.bin</code>. If the name carries <code>_fs&lt;rate&gt;_bw&lt;bw&gt;_f&lt;MHz&gt;M</code>, the viewer fills format, sample rate, bandwidth and centre frequency from it and says so in the status line. For a <code>.bin</code> with no format hint, IQ16 is assumed; change Format after loading if needed.</li>
+    </ul>
+    <p>Captures are read locally. Nothing is uploaded.</p>
+    </div>
+  </details>
 
   <section class="panel">
     <div class="head"><h2>Waterfall</h2><div class="hint">drag to pan in time, wheel to zoom</div></div>
@@ -297,12 +328,23 @@
     return ((meta && meta.captures) || []).map(c => ({ sample: c['core:sample_start'] || 0, datetime: c['core:datetime'] || null }));
   }
   function hints(name) {
-    const m = /_fs([0-9.]+)_bw([0-9.]+)_f([0-9.]+)([MG]?)/i.exec(name || '');
+    const m = /_fs([0-9.]+)([kKmMgG]?)_bw([0-9.]+)([kKmMgG]?)_f([0-9.]+)([kKmMgG]?)/i.exec(name || '');
     if (!m) return {};
-    const fs = parseFloat(m[1]);
-    let f = parseFloat(m[3]);
-    if (m[4] === 'M') f *= 1e6; else if (m[4] === 'G') f *= 1e9;
-    return { fs: isFinite(fs) ? fs : undefined, centerHz: isFinite(f) ? f : undefined, bw: parseFloat(m[2]) || undefined };
+    const mult = s => (s === 'k' || s === 'K') ? 1e3 : (s === 'm' || s === 'M') ? 1e6
+      : (s === 'g' || s === 'G') ? 1e9 : 1;
+    const fs = parseFloat(m[1]) * mult(m[2]);
+    const bw = parseFloat(m[3]) * mult(m[4]);
+    const f = parseFloat(m[5]) * mult(m[6]);
+    return { fs: isFinite(fs) ? fs : undefined, centerHz: isFinite(f) ? f : undefined, bw: isFinite(bw) ? bw : undefined };
+  }
+
+  function sigmfCenter(meta) {
+    const caps = (meta && meta.captures) || [];
+    for (const c of caps) {
+      if (c && c['core:frequency'] != null) return c['core:frequency'];
+    }
+    const g = (meta && meta.global) || {};
+    return g['core:frequency'] != null ? g['core:frequency'] : null;
   }
 
   function parseWav(buf) {
@@ -347,9 +389,10 @@
     return {
       fmt: fmtOut, iq,
       fs: g['core:sample_rate'] || fmt.rate,
-      centerHz: g['core:frequency'] || (auxi ? auxi.freq : null),
+      centerHz: sigmfCenter(sigm) || (auxi ? auxi.freq : null),
       datetime: g['core:datetime'] || (auxi ? auxi.start.iso : null),
-      meta: sigm, drops: dropsOf(sigm), segments: segsOf(sigm), source: 'wav'
+      meta: sigm, drops: dropsOf(sigm), segments: segsOf(sigm), source: 'wav',
+      fsFromFile: true, centreFromFile: !!(sigmfCenter(sigm) || (auxi && auxi.freq))
     };
   }
 
@@ -369,8 +412,9 @@
     const q = iqFor(g['core:datatype'], data);
     return {
       fmt: q.fmt, iq: q.iq, fs: g['core:sample_rate'] || null,
-      centerHz: g['core:frequency'] || null, datetime: g['core:datetime'] || null,
-      meta, drops: dropsOf(meta), segments: segsOf(meta), source: 'sigmf'
+      centerHz: sigmfCenter(meta), datetime: g['core:datetime'] || null,
+      meta, drops: dropsOf(meta), segments: segsOf(meta), source: 'sigmf',
+      fsFromFile: !!g['core:sample_rate'], centreFromFile: !!sigmfCenter(meta)
     };
   }
   function parseSigmfTar(buf) {
@@ -390,8 +434,13 @@
   }
   function parseRaw(name, buf) {
     const n = (name || '').toLowerCase();
+    const is8 = /(?:^|[_.\- ])(?:iq8|ci8|cs8|cu8)(?:[_.\- ]|$)/i.test(name) ||
+                /\.(cs8|iq8|cu8)$/.test(n);
     let fmt, iq;
-    if (/\.(cs16|iq16)$/.test(n)) { iq = new Int16Array(buf.slice(0, buf.byteLength & ~1)); fmt = 'iq16'; }
+    if (/\.(cs16|iq16)$/.test(n) || /\.bin$/.test(n)) {
+      if (is8) { iq = new Int8Array(buf.slice(0)); fmt = 'iq8'; }
+      else { iq = new Int16Array(buf.slice(0, buf.byteLength & ~1)); fmt = 'iq16'; }
+    }
     else if (/\.(cs8|iq8)$/.test(n)) { iq = new Int8Array(buf.slice(0)); fmt = 'iq8'; }
     else if (/\.cu8$/.test(n)) {
       const u = new Uint8Array(buf), a = new Int8Array(u.length);
@@ -401,7 +450,8 @@
     else throw new Error('unrecognised raw capture extension');
     const h = hints(name);
     return { fmt, iq, fs: h.fs || null, centerHz: h.centerHz || null, datetime: null,
-             meta: null, drops: [], segments: [], source: 'raw' };
+             meta: null, drops: [], segments: [], source: 'raw',
+             fsFromFile: !!h.fs, centreFromFile: !!h.centerHz };
   }
   function parse(name, buf) {
     const head = new Uint8Array(buf, 0, Math.min(12, buf.byteLength));
@@ -1144,7 +1194,7 @@ const DSP = (function () {
 (function () {
   'use strict';
   const els = {};
-  ['dechirpFollow', 'file', 'drop', 'fmt', 'fs', 'sf', 'bw', 'preamble', 'anchor', 'dbspan', 'fft',
+  ['dechirpFollow', 'file', 'choose', 'fmt', 'fs', 'sf', 'bw', 'centre', 'preamble', 'anchor', 'dbspan', 'fft',
    'detect', 'demo', 'search', 'packets', 'startTime', 'useStart', 'zoomPacket', 'info', 'status',
    'hintWarn', 'traceTable', 'traceRows',
    'waterfall', 'zoomIn', 'zoomOut', 'fit', 'viewLabel',
@@ -1201,14 +1251,18 @@ const DSP = (function () {
   }
 
   /* Format from the extension, sample rate and bandwidth from _fs<rate>_bw<bw>. */
+  /* Format from the extension or name tokens; rate, bandwidth and centre
+     frequency from the _fs<rate>_bw<bw>_f<MHz>M tag. */
   function applyFileHints(name) {
     const ext = name.toLowerCase().split('.').pop();
     const mult = s => (s === 'k' || s === 'K') ? 1e3 : (s === 'm' || s === 'M') ? 1e6
       : (s === 'g' || s === 'G') ? 1e9 : 1;
-    let fmtSet = false, tagSet = false;
-    state.centerHz = 0;
-    if (ext === 'iq16') { els.fmt.value = 'iq16'; fmtSet = true; }
-    else if (ext === 'iq8') { els.fmt.value = 'iq8'; fmtSet = true; }
+    let fmtSet = false, tagSet = false, freqSet = false;
+    const is8 = /(?:^|[_.\- ])(?:iq8|ci8|cs8|cu8)(?:[_.\- ]|$)/i.test(name) ||
+                ext === 'iq8' || ext === 'cs8' || ext === 'cu8';
+    if (ext === 'iq16' || ext === 'cs16') { els.fmt.value = 'iq16'; fmtSet = true; }
+    else if (ext === 'iq8' || ext === 'cs8' || ext === 'cu8') { els.fmt.value = 'iq8'; fmtSet = true; }
+    else if (ext === 'bin') { els.fmt.value = is8 ? 'iq8' : 'iq16'; fmtSet = true; }
     const m = name.match(/_fs(\d+(?:\.\d+)?)([kKmM]?)_bw(\d+(?:\.\d+)?)([kKmM]?)/);
     if (m) {
       els.fs.value = String(Math.round(parseFloat(m[1]) * mult(m[2])));
@@ -1216,15 +1270,20 @@ const DSP = (function () {
       tagSet = true;
     }
     const f = name.match(/_f(\d+(?:\.\d+)?)([kKmMgG]?)/);
-    if (f) state.centerHz = parseFloat(f[1]) * mult(f[2]);
-    if (tagSet) {
-      els.hintWarn.style.display = 'none';
+    if (f) {
+      state.centerHz = parseFloat(f[1]) * mult(f[2]);
+      els.centre.value = String(Math.round(state.centerHz));
+      freqSet = true;
     } else {
-      els.hintWarn.textContent = 'No _fs<rate>_bw<bw> tag in the filename: ' +
-        (fmtSet ? '' : 'format, ') + 'sample rate and bandwidth below are a guess.';
-      els.hintWarn.style.display = 'block';
+      state.centerHz = +els.centre.value || 0;
     }
-    return { fmtSet, tagSet };
+    if (!tagSet && !freqSet) {
+      els.hintWarn.textContent = 'No _fs<rate>_bw<bw>_f<MHz>M tag in the filename: sample rate, bandwidth and centre frequency below are a guess.';
+      els.hintWarn.style.display = 'block';
+    } else {
+      els.hintWarn.style.display = 'none';
+    }
+    return { fmtSet, tagSet, freqSet };
   }
 
   function applyParsed(r, name) {
@@ -1235,31 +1294,109 @@ const DSP = (function () {
     els.fmt.value = r.fmt;
     state.total = Math.floor(r.iq.length / 2);
     if (r.fs) els.fs.value = String(r.fs);
-    if (r.centerHz) state.centerHz = r.centerHz;
+    if (r.centerHz) {
+      state.centerHz = r.centerHz;
+      els.centre.value = String(Math.round(r.centerHz));
+    } else {
+      state.centerHz = +els.centre.value || 0;
+    }
     state.meta = r.meta; state.drops = r.drops || []; state.segments = r.segments || [];
+    state.flags = { fsFromFile: !!r.fsFromFile, centreFromFile: !!r.centreFromFile, source: r.source };
     els.startTime.value = '0.000';
     updateInfo();
   }
 
-  async function loadFile(file) {
+  function metadataWarnings(flags, extra) {
+    const w = [];
+    if (!flags || !flags.fsFromFile) {
+      w.push('no sample rate in the file; using the Sample rate field (' +
+        (+els.fs.value).toLocaleString() + ' Hz)');
+    }
+    if (!flags || !flags.centreFromFile) {
+      const c = +els.centre.value;
+      w.push(c ? 'no centre frequency in the file; using the Centre frequency field (' +
+        c.toLocaleString() + ' Hz)' :
+        'no centre frequency in the file and the Centre frequency field is empty; the trace table will omit MHz');
+    }
+    if (extra) w.push(extra);
+    return w;
+  }
+
+  function finishLoad(note, warnings) {
+    fitView();
+    state.traces = [];
+    try { state.traces = DSP.searchTraces(state.view, state.fmt, +els.fs.value, 60); } catch (e) { state.traces = []; }
+    renderTraces();
+    const fitted = state.traces.filter(t => t.sf != null);
+    if (fitted.length) applyTraceAt(fitted.reduce((x, y) => (y.dur > x.dur ? y : x)).start);
+    findPackets();
+    const found = els.status.textContent;
+    let msg = note || '';
+    if (warnings && warnings.length) msg += ' Warning: ' + warnings.join('; ') + '.';
+    if (found) msg += ' ' + found;
+    setStatus(msg, els.status.classList.contains('err') ? 'err' : (warnings && warnings.length ? 'warn' : 'ok'));
+  }
+
+  async function loadFile(file, extraWarning) {
     state.fileName = file.name;
-    applyFileHints(file.name);
+    const hint = applyFileHints(file.name);
     setStatus('Reading ' + file.name + ' …');
     try {
       state.buffer = await file.arrayBuffer();
       let parsed = null;
       if (window.IQReaders) { try { parsed = IQReaders.parse(file.name, state.buffer); } catch (e) { parsed = null; } }
       if (parsed) applyParsed(parsed, file.name); else rebuildView();
-      setStatus('Loaded ' + file.name + ', ' + state.total.toLocaleString() + ' samples. Finding packets …', 'ok');
-      fitView();
-      state.traces = [];
-      try { state.traces = DSP.searchTraces(state.view, state.fmt, +els.fs.value, 60); } catch (e) { state.traces = []; }
-      renderTraces();
-      const fitted = state.traces.filter(t => t.sf != null);
-      if (fitted.length) applyTraceAt(fitted.reduce((x, y) => (y.dur > x.dur ? y : x)).start);
-      findPackets();
+      const flags = parsed ? {
+        fsFromFile: parsed.fsFromFile, centreFromFile: parsed.centreFromFile
+      } : { fsFromFile: hint.tagSet, centreFromFile: hint.freqSet };
+      const warnings = metadataWarnings(flags, extraWarning);
+      const set = [];
+      if (hint.fmtSet) set.push('format');
+      if (hint.tagSet) { set.push('sample rate'); set.push('bandwidth'); }
+      if (hint.freqSet) set.push('centre frequency');
+      let note;
+      if (parsed && parsed.source === 'sigmf') note = 'Loaded SigMF archive ' + file.name + '.';
+      else if (set.length) note = 'Loaded ' + file.name + '; ' + set.join(', ') + ' set from the file name.';
+      else note = 'Loaded ' + file.name + '.';
+      finishLoad(note, warnings);
     } catch (e) {
       setStatus('Could not read: ' + e.message, 'err');
+    }
+  }
+
+  async function loadFiles(files) {
+    const list = Array.from(files || []);
+    if (!list.length) return;
+    const metaF = list.find(f => /\.sigmf-meta$/i.test(f.name));
+    const dataF = list.find(f => /\.sigmf-data$/i.test(f.name));
+    if (metaF && !dataF) {
+      setStatus('SigMF metadata without its .sigmf-data: no samples loaded. Choose the matching .sigmf-data together with the .sigmf-meta.', 'err');
+      return;
+    }
+    if (dataF && !metaF) {
+      await loadFile(dataF, 'SigMF data without its .sigmf-meta; metadata was not read');
+      return;
+    }
+    if (metaF && dataF && window.IQReaders) {
+      setStatus('Reading SigMF pair …');
+      try {
+        const meta = JSON.parse(await metaF.text());
+        const data = await dataF.arrayBuffer();
+        const parsed = IQReaders.parseSigmf(meta, data);
+        applyParsed(parsed, dataF.name);
+        const warnings = metadataWarnings({
+          fsFromFile: parsed.fsFromFile, centreFromFile: parsed.centreFromFile
+        });
+        finishLoad('Loaded SigMF pair ' + dataF.name + ' + ' + metaF.name + '.', warnings);
+      } catch (err) {
+        setStatus('Could not read SigMF pair: ' + err.message, 'err');
+      }
+      return;
+    }
+    await loadFile(list[0]);
+    if (list.length > 1) {
+      setStatus(els.status.textContent + ' Ignored ' + (list.length - 1) +
+        ' other file(s); a SigMF pair needs .sigmf-meta and .sigmf-data together.', 'err');
     }
   }
 
@@ -1823,6 +1960,7 @@ const DSP = (function () {
       state.fmt = 'iq16';
       state.total = Math.floor(iq.length / 2);
       state.centerHz = 0;
+      els.centre.value = '0';
       state.meta = null; state.drops = []; state.segments = [];
       els.fmt.value = 'iq16'; els.fs.value = '250000'; els.bw.value = '250000';
       els.sf.value = '11'; els.preamble.value = '16'; els.anchor.value = '8';
@@ -1839,35 +1977,41 @@ const DSP = (function () {
   }
 
   function init() {
-    els.file.addEventListener('change', e => { if (e.target.files[0]) loadFile(e.target.files[0]); });
+    els.file.addEventListener('change', e => { loadFiles(e.target.files); e.target.value = ''; });
+    els.choose.addEventListener('click', () => els.file.click());
     els.demo.addEventListener('click', loadDemo);
-    els.drop.addEventListener('click', e => { if (e.target === els.drop) els.file.click(); });
-    ['dragenter', 'dragover'].forEach(ev => els.drop.addEventListener(ev, e => {
-      e.preventDefault(); els.drop.classList.add('hot');
-    }));
-    ['dragleave', 'drop'].forEach(ev => els.drop.addEventListener(ev, e => {
-      e.preventDefault(); els.drop.classList.remove('hot');
-    }));
-    els.drop.addEventListener('drop', async e => {
-      const files = Array.from((e.dataTransfer && e.dataTransfer.files) || []);
-      const metaF = files.find(f => /\.sigmf-meta$/i.test(f.name));
-      const dataF = files.find(f => /\.sigmf-data$/i.test(f.name));
-      if (metaF && dataF && window.IQReaders) {
-        try {
-          const meta = JSON.parse(await metaF.text());
-          const data = await dataF.arrayBuffer();
-          applyParsed(IQReaders.parseSigmf(meta, data), dataF.name);
-          fitView(); state.traces = [];
-          try { state.traces = DSP.searchTraces(state.view, state.fmt, +els.fs.value, 60); } catch (e2) { state.traces = []; }
-          renderTraces(); findPackets();
-        } catch (err) { setStatus('Could not read SigMF pair: ' + err.message, 'err'); }
-      } else if (files[0]) loadFile(files[0]);
+
+    let dragDepth = 0;
+    const hasFiles = e => !!(e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files'));
+    const clearDrag = () => { dragDepth = 0; document.body.classList.remove('dragging'); };
+    window.addEventListener('dragenter', e => {
+      if (!hasFiles(e)) return;
+      e.preventDefault(); dragDepth++; document.body.classList.add('dragging');
     });
+    window.addEventListener('dragover', e => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+    });
+    window.addEventListener('dragleave', e => {
+      if (!hasFiles(e)) return;
+      dragDepth--;
+      if (dragDepth <= 0) clearDrag();
+    });
+    window.addEventListener('drop', e => {
+      if (!hasFiles(e)) return;
+      e.preventDefault(); clearDrag();
+      loadFiles(e.dataTransfer.files);
+    });
+    window.addEventListener('dragend', clearDrag);
 
     els.fmt.addEventListener('change', () => { rebuildView(); findPackets(); });
     ['fs', 'sf', 'bw'].forEach(id => els[id].addEventListener('change', () => {
       updateInfo(); rebuildView(); findPackets();
     }));
+    els.centre.addEventListener('change', () => {
+      state.centerHz = +els.centre.value || 0; renderTraces(); updateInfo();
+    });
     els.detect.addEventListener('click', findPackets);
     els.search.addEventListener('click', runSearch);
     els.packets.addEventListener('change', () => {

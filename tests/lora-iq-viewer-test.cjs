@@ -15,6 +15,10 @@ const match = html.match(/\/\/ BEGIN DSP([\s\S]*?)\/\/ END DSP/);
 if (!match) throw new Error('DSP block not found');
 const DSP = new Function(match[1] + '\nreturn DSP;')();
 
+const readerMatch = html.match(/<script>\s*(\/\*[\s\S]*?root\.IQReaders[\s\S]*?)<\/script>/);
+if (!readerMatch) throw new Error('IQ reader block not found');
+const IQ = new Function(readerMatch[1] + '\nreturn globalThis.IQReaders;')();
+
 function rng(seed) {
   return function () {
     seed |= 0; seed = seed + 0x6D2B79F5 | 0;
@@ -83,6 +87,39 @@ ok('no-drift packet with peaks near half a bin shows no ramp', () => {
   assert(Math.abs(d.slopeHzPerS) < 20, 'slope ' + d.slopeHzPerS);
   assert(Math.abs(d.timing.ppm) < 1, 'ppm ' + d.timing.ppm);
   assert(d.timing.uncertainCount > 0, 'expected half-bin symbols to be marked uncertain');
+});
+
+
+ok('SigMF centre frequency comes from captures[0] before global', () => {
+  const meta = {
+    global: { 'core:datatype': 'ci16_le', 'core:sample_rate': 250000, 'core:frequency': 1000000 },
+    captures: [{ 'core:sample_start': 0, 'core:frequency': 869525000 }],
+    annotations: []
+  };
+  const r = IQ.parseSigmf(meta, new ArrayBuffer(8));
+  assert.strictEqual(r.centerHz, 869525000);
+  assert.strictEqual(r.fs, 250000);
+});
+
+ok('SigMF centre falls back to the global field', () => {
+  const meta = {
+    global: { 'core:datatype': 'ci16_le', 'core:sample_rate': 250000, 'core:frequency': 433920000 },
+    captures: [{ 'core:sample_start': 0 }],
+    annotations: []
+  };
+  const r = IQ.parseSigmf(meta, new ArrayBuffer(8));
+  assert.strictEqual(r.centerHz, 433920000);
+});
+
+ok('filename hints parse k/M units and a .bin raw file', () => {
+  const h = IQ.hints('cap_fs250k_bw62.5k_f869.525M.iq16');
+  assert.strictEqual(h.fs, 250000);
+  assert.strictEqual(h.bw, 62500);
+  assert.strictEqual(h.centerHz, 869525000);
+  const r = IQ.parseRaw('cap_fs250k_bw62.5k_f869.525M.bin', new ArrayBuffer(16));
+  assert.strictEqual(r.fmt, 'iq16');
+  assert.strictEqual(r.fs, 250000);
+  assert.strictEqual(r.centerHz, 869525000);
 });
 
 const real = process.env.REAL_CAPTURE;
