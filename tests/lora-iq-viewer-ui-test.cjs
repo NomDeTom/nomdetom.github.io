@@ -192,6 +192,19 @@ async function searchRows(page) {
     console.log('ok Search traces reads the weak rxrep burst at 250 kHz from the name');
   }
 
+  // A detected start with no SFD must not produce a drift fit.
+  const b21bMeta = names.find(n => n.startsWith('bench-b21b') && n.endsWith('.sigmf-meta'));
+  if (b21bMeta) {
+    await loadPair(page, sampleDir, b21bMeta);
+    await page.waitForFunction(() => /No drift fit/.test(document.querySelector('#driftInfo').textContent), null, { timeout: 30000 });
+    const driftInfo = await page.textContent('#driftInfo');
+    const status = await page.textContent('#status');
+    assert(/No drift fit/.test(driftInfo), 'drift info: ' + driftInfo);
+    assert(/No drift fit/.test(status), 'status: ' + status);
+    assert(!/1,073,080|35,162/.test(driftInfo), 'impossible drift shown: ' + driftInfo);
+    console.log('ok detected start with no SFD is refused, not fitted');
+  }
+
   // Synthetic demo and optional screenshots.
   await page.click('#demo');
   await page.waitForFunction(() => /Carrier offset/.test(document.querySelector('#driftInfo').textContent), null, { timeout: 15000 });

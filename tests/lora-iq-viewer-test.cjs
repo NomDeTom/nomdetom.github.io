@@ -174,6 +174,38 @@ ok('drift axis uses round steps and does not force zero', () => {
   assert.strictEqual(a.hi, Math.round(a.hi / a.step) * a.step);
 });
 
+
+ok('drift fit is refused when the start has no SFD', () => {
+  const capDir = process.env.RX_CAPTURES;
+  const base = 'bench-b21b_fs250k_bw62.5k_f869.525M';
+  if (capDir && fs.existsSync(path.join(capDir, base + '.sigmf-meta'))) {
+    const meta = JSON.parse(fs.readFileSync(path.join(capDir, base + '.sigmf-meta'), 'utf8'));
+    const buf = fs.readFileSync(path.join(capDir, base + '.sigmf-data'));
+    const r = IQ.parseSigmf(meta, buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength));
+    const cfg = { fs: 250000, bw: 250000, sf: 11 }, p = DSP.params(cfg);
+    const packets = DSP.detectPackets(r.iq, 'iq16', cfg, p, 20);
+    assert(packets.length, 'no detected packet');
+    const a = DSP.analyzePacket(r.iq, 'iq16', packets[0].start, cfg, p, { preamble: 8, anchor: 8, maxSymbols: 512 });
+    assert.strictEqual(a.sfdStart, null);
+    assert(DSP.driftRefusal(a, 16), 'expected a refusal for the no-SFD start');
+    // The same packet at the search-trace start does lock the SFD.
+    const rows = DSP.searchTraces(r.iq, 'iq16', 250000, 20, { nameBw: 62500, captureCentre: r.centerHz });
+    const row = rows.find(t => t.sf === 11 && Math.abs(t.centre) < 2000);
+    assert(row, 'no clean SF11 row');
+    const good = DSP.analyzePacket(r.iq, 'iq16', row.start, cfg, p, { preamble: 8, anchor: 8, maxSymbols: 512 });
+    assert.notStrictEqual(good.sfdStart, null);
+    assert.strictEqual(DSP.driftRefusal(good, 16), null);
+    return;
+  }
+  const pkt = makePacket({ cfoHz: 3000, ppm: 4, noise: 0.01, pre: 8, payload: 24, seed: 2 });
+  const cfg = pkt.cfg, p = DSP.params(cfg);
+  const a = DSP.analyzePacket(pkt.view, 'iq16', 0, cfg, p, { preamble: 8, anchor: 8, maxSymbols: 512 });
+  assert.notStrictEqual(a.sfdStart, null);
+  assert.strictEqual(DSP.driftRefusal(a, 8), null);
+  const late = DSP.analyzePacket(pkt.view, 'iq16', Math.floor(pkt.view.length / 2) - p.N, cfg, p, { preamble: 8, anchor: 8, maxSymbols: 512 });
+  assert(DSP.driftRefusal(late, 8), 'expected a refusal at a noise start');
+});
+
 const real = process.env.REAL_CAPTURE;
 if (real) {
   ok('real capture agrees with the SDR drift measurement', () => {

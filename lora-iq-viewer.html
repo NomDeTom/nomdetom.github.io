@@ -980,14 +980,16 @@ const DSP = (function () {
     }
     const xs = [], ys = [];
     for (let s = 0; s < count; s++) {
-      if (Number.isFinite(cfoHz[s]) && !uncertain[s]) {
+      if (Number.isFinite(cfoHz[s]) && !uncertain[s] && Math.abs(cfoHz[s]) <= cfg.fs / 2) {
         xs.push((s + 0.5) * p.symbolSeconds); ys.push(cfoHz[s]);
       }
     }
     const slopeHzPerS = fitSlopeRobust(xs, ys);
     const mu = cfg.bw / p.symbolSeconds;
     const usable = [];
-    for (let s = 0; s < count; s++) if (Number.isFinite(cfoHz[s]) && !uncertain[s]) usable.push(s);
+    for (let s = 0; s < count; s++) {
+      if (Number.isFinite(cfoHz[s]) && !uncertain[s] && Math.abs(cfoHz[s]) <= cfg.fs / 2) usable.push(s);
+    }
     const firstUsable = usable.length ? usable[0] : 0;
     const lastUsable = usable.length ? usable[usable.length - 1] : 0;
     const slipPerSymbolUs = -slopeHzPerS * p.symbolSeconds / mu * 1e6;
@@ -1004,6 +1006,26 @@ const DSP = (function () {
         uncertainCount: uncertain.filter(Boolean).length
       }
     };
+  }
+
+  /* Refuse a drift fit when the display analysis did not lock the SFD or the
+     first preamble symbol sits on a bin boundary. The drift tracker then has
+     no reliable anchor and can accumulate a false ramp across bin wraps. */
+  function driftRefusal(ana, preamble) {
+    if (!ana || !ana.count) return 'No packet selected.';
+    if (ana.sfdStart === null || ana.sfdStart === undefined) {
+      return 'No SFD down-chirp pair found; the start may be on noise or another signal.';
+    }
+    const n = Math.max(1, Math.min(preamble || 0, ana.preambleEnd || ana.count));
+    for (let s = 0; s < n; s++) {
+      if (!ana.valid || !ana.valid[s]) continue;
+      const frac = ana.peaks[s] - Math.floor(ana.peaks[s]);
+      if (frac < 0.01 || frac > 0.99) {
+        return 'Preamble peak fraction is about 0 (bin boundary); the start is not reliable.';
+      }
+      break;
+    }
+    return null;
   }
 
   function waterfallData(view, fmt, startSample, endSample, cols, fftSize) {
@@ -1364,7 +1386,7 @@ const DSP = (function () {
     return out;
   }
 
-  return { fft, params, makeChirp, dechirpSymbol, detectPackets, analyzePacket, analyzeDrift, powerRegionStarts, fitSlopeRobust,
+  return { fft, params, makeChirp, dechirpSymbol, detectPackets, analyzePacket, analyzeDrift, driftRefusal, powerRegionStarts, fitSlopeRobust,
            waterfallData, fitSlope, niceAxis, scaleFor, searchTraces, searchTracesAsync, traceBand, traceSf, bwFromSlope };
 })();
 // END DSP
@@ -1381,7 +1403,7 @@ const DSP = (function () {
   const state = {
     buffer: null, view: null, fmt: 'iq8', total: 0,
     viewStart: 0, viewEnd: 0, packets: [], traces: [], analysis: null, drift: null,
-    packetStart: 0, driftStart: 0, drag: null, pendingRender: false, fileName: "", centerHz: 0, nameBw: null
+    packetStart: 0, driftStart: 0, drag: null, pendingRender: false, fileName: "", centerHz: 0, nameBw: null, driftRefusal: null
   };
 
   const CMAP = [
@@ -1768,7 +1790,10 @@ const DSP = (function () {
       if (state.packets.length) {
         els.packets.value = '0';
         selectPacket(0);
-        setStatus('Found ' + state.packets.length + ' burst' + (state.packets.length === 1 ? '' : 's') + '.', 'ok');
+        const refusal = state.driftRefusal;
+        setStatus((refusal ? 'No drift fit: ' + refusal + ' ' : '') +
+          'Found ' + state.packets.length + ' burst' + (state.packets.length === 1 ? '' : 's') + '.',
+          refusal ? 'err' : 'ok');
       } else {
         state.analysis = null; state.drift = null;
         setStatus('No burst found. Set a start time manually or check the format and rate.', 'err');
@@ -1906,7 +1931,7 @@ const DSP = (function () {
         maxSymbols: 512
       });
       renderDechirp();
-      renderDrift();
+      renderDrift(true);
       renderWaterfall();
     } catch (e) {
       state.analysis = null; state.drift = null;
@@ -2041,33 +2066,46 @@ const DSP = (function () {
     }
   }
 
-  function renderDrift() {
+  function renderDrift(reportStatus) {
     const { ctx, w, h } = setup(els.drift);
     const m = { l: 68, r: 14, t: 12, b: 44 };
     const pw = Math.max(20, w - m.l - m.r), ph = Math.max(20, h - m.t - m.b);
     ctx.fillStyle = '#070a0e';
     ctx.fillRect(m.l, m.t, pw, ph);
+    const pre = Math.max(0, +els.preamble.value);
+    const ana = state.analysis;
+    const refusal = DSP.driftRefusal(ana, pre);
+    state.driftRefusal = refusal;
+    if (refusal) {
+      els.driftInfo.innerHTML = '<b>No drift fit.</b> ' + refusal +
+        ' Choose a clean packet or set the start manually.';
+      drawText(ctx, 'No drift fit', m.l + pw / 2, m.t + ph / 2, 'center');
+      if (reportStatus) setStatus('No drift fit: ' + refusal, 'err');
+      return;
+    }
     const a = state.drift || state.analysis;
     if (!a || !a.count) {
       els.driftInfo.textContent = '';
       drawText(ctx, 'No packet selected', m.l + pw / 2, m.t + ph / 2, 'center');
       return;
     }
-    const pre = Math.max(0, +els.preamble.value);
+    const bound = Math.max(1, (+els.fs.value) / 2);
     const points = [];
+    let outOfBound = 0;
     for (let s = 0; s < a.count; s++) {
       if (Number.isFinite(a.cfoHz[s])) {
+        if (Math.abs(a.cfoHz[s]) > bound) { outOfBound++; continue; }
         points.push({ s, t: (s + 0.5) * a.symbolSeconds, y: a.cfoHz[s],
                       uncertain: !!(a.uncertain && a.uncertain[s]) });
       }
     }
     if (!points.length) {
-      els.driftInfo.textContent = '';
+      els.driftInfo.textContent = 'No usable symbols within ±' + (bound / 1000).toFixed(0) + ' kHz.';
       drawText(ctx, 'No usable symbols', m.l + pw / 2, m.t + ph / 2, 'center');
       return;
     }
-    const ana = state.analysis;
-    const carrier = ana && ana.timing && Number.isFinite(ana.timing.carrierHz) ? ana.timing.carrierHz : 0;
+    const carrierRaw = ana && ana.timing && Number.isFinite(ana.timing.carrierHz) ? ana.timing.carrierHz : 0;
+    const carrier = Math.max(-bound, Math.min(bound, carrierRaw));
     let minV = carrier, maxV = carrier;
     points.forEach(q => { minV = Math.min(minV, q.y); maxV = Math.max(maxV, q.y); });
     const axis = DSP.niceAxis(minV, maxV);
@@ -2163,6 +2201,7 @@ const DSP = (function () {
       'Peak fraction <b>' + f0.toFixed(2) + ' → ' + f1.toFixed(2) + '</b> (1 bin = ' +
       a.binHz.toFixed(1) + ' Hz; the absolute payload offset keeps a ±1-bin ambiguity). ' +
       'Hollow points lie within 0.1 bin of ±0.5 and are left out of the fit. ' +
+      (outOfBound ? outOfBound + ' point(s) outside ±' + (bound / 1000).toFixed(0) + ' kHz were omitted. ' : '') +
       'A moving carrier also appears as timing in this panel; it cannot separate the two without a known carrier.';
   }
 
