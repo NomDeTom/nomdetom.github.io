@@ -1,0 +1,111 @@
+#!/usr/bin/env node
+/* Tests for the LoRa I/Q viewer DSP.
+ *
+ * Synthetic cases are generated here. The optional real-capture case runs when
+ * REAL_CAPTURE points at an IQ16 file; it is deliberately not committed.
+ */
+'use strict';
+const fs = require('fs');
+const path = require('path');
+const assert = require('assert');
+
+const htmlPath = path.join(__dirname, '..', 'lora-iq-viewer.html');
+const html = fs.readFileSync(htmlPath, 'utf8');
+const match = html.match(/\/\/ BEGIN DSP([\s\S]*?)\/\/ END DSP/);
+if (!match) throw new Error('DSP block not found');
+const DSP = new Function(match[1] + '\nreturn DSP;')();
+
+function rng(seed) {
+  return function () {
+    seed |= 0; seed = seed + 0x6D2B79F5 | 0;
+    let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+
+function makePacket(o) {
+  const fs = o.fs || 250000, bw = o.bw || 250000, sf = o.sf || 11;
+  const pre = o.pre || 8, payload = o.payload || 24;
+  const cfo = o.cfoHz || 0, ppm = o.ppm || 0, noise = o.noise || 0, amp = o.amp || 20000;
+  const M = 1 << sf, N = Math.round(M * fs / bw);
+  const nSym = pre + 2 + payload, total = nSym * N + Math.round(N / 4);
+  const out = new Float64Array(2 * total);
+  const rnd = rng(o.seed || 1);
+  const gauss = () => {
+    let u = 0, v = 0;
+    while (!u) u = rnd();
+    while (!v) v = rnd();
+    return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+  };
+  const rate = bw / (N / fs);
+  let idx = 0;
+  for (let j = 0; j < nSym; j++) {
+    if (j === pre + 2) idx += Math.round(N / 4);
+    const down = j >= pre && j < pre + 2;
+    const data = j < pre ? 0 : (j < pre + 2 ? 0 : Math.floor(rnd() * M));
+    for (let k = 0; k < N; k++, idx++) {
+      const tg = idx / fs, tau = ppm * 1e-6 * tg, u = k / fs - tau;
+      const f0 = down ? bw / 2 : (-bw / 2 + data * bw / M);
+      const slope = down ? -rate : rate;
+      const ph = 2 * Math.PI * (f0 * u + 0.5 * slope * u * u + cfo * tg);
+      out[2 * idx] = Math.round((Math.cos(ph) + gauss() * noise) * amp);
+      out[2 * idx + 1] = Math.round((Math.sin(ph) + gauss() * noise) * amp);
+    }
+  }
+  return { view: Int16Array.from(out), cfg: { fs, bw, sf } };
+}
+
+function analyse(pkt) {
+  const cfg = pkt.cfg, p = DSP.params(cfg);
+  const a = DSP.analyzePacket(pkt.view, 'iq16', 0, cfg, p, { preamble: 8, anchor: 8, maxSymbols: 512 });
+  const d = DSP.analyzeDrift(pkt.view, 'iq16', 0, cfg, p, { preamble: 8, maxSymbols: 512 });
+  return { a, d };
+}
+
+let passed = 0;
+function ok(name, fn) {
+  fn();
+  passed++;
+  console.log('ok ' + name);
+}
+
+ok('known carrier offset and clock error are recovered separately', () => {
+  const { a, d } = analyse(makePacket({ cfoHz: 3000, ppm: 4, noise: 0.01, pre: 8, payload: 24, seed: 2 }));
+  assert(Math.abs(a.timing.carrierHz - 3000) < 150, 'carrier ' + a.timing.carrierHz);
+  assert(Math.abs(d.timing.ppm - 4) < 1.5, 'ppm ' + d.timing.ppm);
+  assert(Math.abs(d.slopeHzPerS + 122) < 25, 'slope ' + d.slopeHzPerS);
+});
+
+ok('no-drift packet with peaks near half a bin shows no ramp', () => {
+  const bin = 250000 / 2048;
+  const { d } = analyse(makePacket({ cfoHz: bin * 0.5, ppm: 0, noise: 0.35, pre: 16, payload: 24, seed: 3 }));
+  assert(Math.abs(d.slopeHzPerS) < 20, 'slope ' + d.slopeHzPerS);
+  assert(Math.abs(d.timing.ppm) < 1, 'ppm ' + d.timing.ppm);
+  assert(d.timing.uncertainCount > 0, 'expected half-bin symbols to be marked uncertain');
+});
+
+const real = process.env.REAL_CAPTURE;
+if (real) {
+  ok('real capture agrees with the SDR drift measurement', () => {
+    const buf = fs.readFileSync(real);
+    const view = new Int16Array(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.length));
+    const cfg = { fs: 250000, bw: 250000, sf: 11 }, p = DSP.params(cfg);
+    const packets = DSP.detectPackets(view, 'iq16', cfg, p, 20);
+    const near = packets.filter(x => x.time > 1.0 && x.time < 1.3);
+    assert(near.length, 'no packet near 1.1 s');
+    const cand = near[0];
+    const a = DSP.analyzePacket(view, 'iq16', cand.start, cfg, p, { preamble: 16, anchor: 8, maxSymbols: 240 });
+    const d = DSP.analyzeDrift(view, 'iq16', cand.powerStart, cfg, p, { preamble: 16, maxSymbols: 240 });
+    const expectedSlope = Number(process.env.REAL_SLOPE || -59.5);
+    const expectedCarrier = Number(process.env.REAL_CARRIER || 1904);
+    assert(Math.abs(d.slopeHzPerS - expectedSlope) < 20, 'slope ' + d.slopeHzPerS);
+    assert(Math.abs(a.timing.carrierHz - expectedCarrier) < 600, 'carrier ' + a.timing.carrierHz);
+    console.log('   real: slope ' + d.slopeHzPerS.toFixed(1) + ' Hz/s, carrier ' +
+      a.timing.carrierHz.toFixed(0) + ' Hz');
+  });
+} else {
+  console.log('skip real capture (set REAL_CAPTURE to run it)');
+}
+
+console.log(passed + ' viewer tests passed');

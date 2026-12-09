@@ -1,0 +1,2027 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LoRa I/Q viewer</title>
+<style>
+  :root {
+    --page-bg: #f7f7f2;
+    --panel-bg: #ffffff;
+    --field-bg: #ffffff;
+    --text: #1f2520;
+    --muted: #5c645d;
+    --disabled: #888a88;
+    --border: #d9ddd4;
+    --accent: #1d6b43;
+    --accent-soft: #eef6ef;
+    --error-text: #8c1d1d;
+    --plot-bg: #070a0e;
+    --plot-edge: #1c2632;
+  }
+  :root[data-theme="dark"] {
+    --page-bg: #111713;
+    --panel-bg: #1a241d;
+    --field-bg: #131b15;
+    --text: #e5efe6;
+    --muted: #b2beb4;
+    --disabled: #7a827b;
+    --border: #3a4d40;
+    --accent: #81d39d;
+    --accent-soft: #23362a;
+    --error-text: #ffb4b4;
+    --plot-bg: #070a0e;
+    --plot-edge: #1c2632;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--page-bg);
+    color: var(--text);
+    font-family: "Segoe UI", Helvetica, Arial, sans-serif;
+    font-size: 14px;
+    line-height: 1.5;
+  }
+  main { width: min(100%, 96rem); margin: 0 auto; padding: 2rem 1rem 3rem; }
+  header { margin-bottom: 1rem; }
+  h1 { margin: 0; font-size: clamp(2rem, 5vw, 2.75rem); line-height: 1.1; }
+  h2 { font-size: 1.05rem; margin: 0; }
+  h3 { font-size: 0.98rem; margin: 1rem 0 0.35rem; }
+  p { margin: 0.5rem 0 0; color: var(--muted); }
+  .subtitle { margin: 0.5rem 0 0; color: var(--muted); font-size: 0.98rem; }
+  .top-actions { margin-top: 0.75rem; display: flex; flex-wrap: wrap; gap: 0.6rem; }
+  .action-btn {
+    border: 1px solid var(--border);
+    background: var(--panel-bg);
+    color: var(--text);
+    padding: 0.45rem 0.75rem;
+    font: inherit;
+    font-size: 0.9rem;
+    line-height: 1.2;
+    cursor: pointer;
+  }
+  .action-btn:hover { border-color: var(--accent); color: var(--accent); }
+  a.action-btn { text-decoration: none; display: inline-block; }
+  .attribution-block {
+    margin-top: 0.75rem;
+    padding: 0.7rem 0.85rem;
+    border: 1px solid var(--border);
+    background: var(--accent-soft);
+    color: var(--muted);
+    font-size: 0.86rem;
+  }
+  .attribution-block[hidden] { display: none; }
+  .hosted-note { margin: 0.2rem 0; color: var(--muted); }
+  .attribution-link { color: var(--accent); }
+  .panel {
+    background: var(--panel-bg);
+    border: 1px solid var(--border);
+    border-radius: 0.35rem;
+    padding: 14px;
+    margin-top: 1rem;
+  }
+  .head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 8px; }
+  .hint { color: var(--muted); font-size: 12px; }
+  canvas { display: block; width: 100%; border-radius: 6px; background: var(--plot-bg); touch-action: none; }
+  #waterfall { height: 280px; cursor: grab; }
+  #waterfall.dragging { cursor: grabbing; }
+  #dechirp { height: min(72vh, 720px); cursor: ns-resize; }
+  #drift { height: 250px; }
+  #drop {
+    border: 1.5px dashed var(--border);
+    border-radius: 8px;
+    padding: 16px;
+    text-align: center;
+    color: var(--muted);
+    margin-bottom: 12px;
+    transition: .15s;
+  }
+  #drop.hot { border-color: var(--accent); background: var(--accent-soft); color: var(--text); }
+  .file { color: var(--accent); text-decoration: underline; cursor: pointer; }
+  #file { display: none; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+  label { display: flex; flex-direction: column; gap: 4px; color: var(--muted); font-size: 12px; }
+  input, select, button {
+    font: inherit;
+    color: var(--text);
+    background: var(--field-bg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 6px 8px;
+  }
+  input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: 2px; border-color: var(--accent); }
+  input[type=number] { width: 100%; }
+  button { cursor: pointer; background: var(--panel-bg); }
+  button:hover { border-color: var(--accent); color: var(--accent); }
+  .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+  .inline { flex-direction: row; align-items: center; gap: 6px; }
+  .info, .status { margin-top: 10px; font-size: 12.5px; color: var(--muted); }
+  .status.err { color: var(--error-text); }
+  .status.ok { color: var(--accent); }
+  .swatch { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 5px; vertical-align: 0; }
+  .traces { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 12.5px; }
+  .traces th, .traces td { text-align: right; padding: 4px 8px; border-top: 1px solid var(--border); }
+  .traces th:first-child, .traces td:first-child { text-align: left; }
+  .traces tbody tr { cursor: pointer; }
+  .traces tbody tr:hover { background: var(--accent-soft); }
+  .traces tbody tr.sel { background: var(--accent-soft); }
+  .traces caption { text-align: left; color: var(--muted); font-size: 12px; padding-bottom: 4px; }
+  .page-footer {
+    margin: 2rem 0 0;
+    padding-top: 0.75rem;
+    border-top: 1px solid var(--border);
+    color: var(--muted);
+    font-size: 0.82rem;
+    text-align: center;
+  }
+  @media (max-width: 768px) {
+    .head { flex-direction: column; align-items: flex-start; }
+    .grid { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>LoRa I/Q viewer</h1>
+  <p class="subtitle">Inspect LoRa captures in the browser: waterfall, dechirped symbols, carrier offset and timing slip. Nothing is uploaded.</p>
+  <div class="top-actions">
+    <a class="action-btn" href="index.html">Back to index</a>
+    <button id="toggle-theme-btn" class="action-btn" type="button" aria-pressed="false">Theme: Auto</button>
+    <button id="toggle-license-btn" class="action-btn" type="button" aria-expanded="false">Show license</button>
+  </div>
+  <div id="attribution-block" class="attribution-block" hidden>
+    <p class="hosted-note">This page can be saved and used locally. Captures are read in your browser and are never uploaded.</p>
+    <p class="hosted-note">CC BY-SA 4.0 • By NomDeTom •
+      <a class="attribution-link" href="https://github.com/nomdetom/nomdetom.github.io">GitHub repo</a> •
+      <a class="attribution-link" href="https://buymeacoffee.com/nomdetom">Buy me a coffee</a>
+    </p>
+  </div>
+</header>
+<main>
+  <section class="panel">
+    <div id="drop">Drop a capture here, or <label class="file">choose a file<input type="file" id="file"></label></div>
+    <div class="grid">
+      <label>Format
+        <select id="fmt">
+          <option value="iq8">IQ8 (raw0b)</option>
+          <option value="iq16">IQ16 (CS16 LE)</option>
+        </select>
+      </label>
+      <label>Sample rate (Hz)<input id="fs" type="number" value="1000000" min="1000"></label>
+      <label>Spreading factor<input id="sf" type="number" value="11" min="5" max="12"></label>
+      <label>Bandwidth (Hz)<input id="bw" type="number" value="250000" min="1000"></label>
+      <label>Preamble symbols<input id="preamble" type="number" value="16" min="0"></label>
+      <label>Anchor symbols<input id="anchor" type="number" value="8" min="1"></label>
+      <label>dB span<input id="dbspan" type="number" value="55" min="10" max="120" title="waterfall and dechirp"></label>
+      <label>Waterfall FFT
+        <select id="fft"><option>512</option><option selected>1024</option><option>2048</option></select>
+      </label>
+    </div>
+    <div class="row">
+      <button id="detect">Find packets</button>
+      <button id="demo">Load synthetic demo</button>
+      <button id="search">Search traces</button>
+      <label class="inline">Packet <select id="packets"><option value="">—</option></select></label>
+      <label class="inline">Start (s) <input id="startTime" type="number" step="0.001" style="width:9em"></label>
+      <button id="useStart">Use start</button>
+      <button id="zoomPacket">Zoom packet</button>
+    </div>
+    <div id="info" class="info"></div>
+    <div id="status" class="status"></div>
+    <div id="hintWarn" class="status err" style="display:none"></div>
+    <table id="traceTable" class="traces" style="display:none">
+      <caption>Every trace found by Search: click a row to load it</caption>
+      <thead><tr><th>#</th><th>time s</th><th>centre kHz</th><th>bandwidth kHz</th><th>SF</th><th>duration s</th><th>strength dB</th></tr></thead>
+      <tbody id="traceRows"></tbody>
+    </table>
+  </section>
+
+  <section class="panel" id="howto">
+    <div class="head"><h2>How to read this</h2></div>
+    <p>Drop a capture or press <strong>Load synthetic demo</strong>. The demo is generated in the page and has a known carrier offset and clock error, so you can see what a clean result looks like. Captures are read locally and never uploaded.</p>
+    <h3>Waterfall</h3>
+    <p>Power against frequency and time. Drag to pan in time and use the wheel to zoom. LoRa chirps appear as short diagonal streaks.</p>
+    <h3>Dechirped packet</h3>
+    <p>Each row is one symbol after the ideal chirp has been removed. A vertical bright line means the symbol sits at the expected offset; a line that moves left or right from row to row is an offset changing with time.</p>
+    <h3>Dechirp peak offset (carrier + timing)</h3>
+    <p>Each point is the dechirped peak for one symbol. The dashed line is the carrier offset estimated from the preamble up-chirps against the SFD down-chirps. The slope of the points is mostly sample-clock timing slip: a positive slope means the receiver clock is slow relative to the sender. Hollow points are within 0.1 bin of ±0.5 and are left out of the fit, because a half-bin peak can flip by a whole bin from noise.</p>
+    <p><strong>What it cannot tell you.</strong> With only up-chirps through the payload, a carrier that moves during the packet also appears as timing, so the panel cannot separate the two without a known carrier. A payload symbol hides its integer bin behind the data, so the absolute payload offset keeps a ±1-bin ambiguity; the fractional part, the slope and the preamble-to-end change are the reliable numbers. The panel does not decode the payload.</p>
+    <h3>Search traces</h3>
+    <p>Finds power bursts without assuming a spreading factor or bandwidth, then estimates the centre, width, duration and spreading factor. Click a row to load it into the other panels.</p>
+  </section>
+
+  <section class="panel">
+    <div class="head"><h2>Waterfall</h2><div class="hint">drag to pan in time, wheel to zoom</div></div>
+    <canvas id="waterfall"></canvas>
+    <div class="row">
+      <button id="zoomOut">−</button><button id="zoomIn">+</button><button id="fit">Fit</button>
+      <span id="viewLabel" class="mono"></span>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="head"><h2>Dechirped packet</h2><div class="hint">each row is normalised to its own peak; Full shows absolute frequency and the carrier track</div></div>
+    <div class="row" style="margin-top:0;margin-bottom:8px">
+      <label class="inline">View
+        <select id="dechirpView">
+          <option value="5" selected>Peak zoom ±5 kHz</option>
+          <option value="2">Peak zoom ±2 kHz</option>
+          <option value="10">Peak zoom ±10 kHz</option>
+          <option value="20">Peak zoom ±20 kHz</option>
+          <option value="full">Full band ±125 kHz</option>
+        </select>
+      </label>
+      <label class="inline"><input type="checkbox" id="dechirpFollow" checked> Follow the waterfall view</label>
+      <span class="hint">wheel zooms the symbol range (and the waterfall with it), drag pans; dB span sets the row contrast</span>
+    </div>
+    <canvas id="dechirp"></canvas>
+  </section>
+
+  <section class="panel">
+    <div class="head"><h2>Dechirp peak offset (carrier + timing)</h2><div class="hint">points are the dechirped peak offset per symbol; the dashed line is the carrier offset from the preamble/SFD separation</div></div>
+    <canvas id="drift"></canvas>
+    <div id="driftInfo" class="info"></div>
+  </section>
+</main>
+
+<footer class="page-footer">
+  Last updated: <time datetime="2026-12-09">9 December 2026</time>
+</footer>
+
+<script>
+/*
+ * IQ capture readers for the LoRa LR2021 bench viewer.
+ * Pure functions, no DOM: usable from the viewer page and from node tests.
+ * Returns { fmt: 'iq16'|'iq8', iq: Int16Array|Int8Array, fs, centerHz, datetime,
+ *           meta (SigMF object|null), drops: [{sample,count}], segments: [{sample,datetime}],
+ *           source: 'wav'|'sigmf'|'raw' }.
+ * fmt describes the interleaved I/Q samples: iq16 = signed 16-bit pairs,
+ * iq8 = signed 8-bit pairs. 8-bit unsigned sources (WAV PCM8, cu8) are undone
+ * to signed (-128) because the WAV writer stored int8 as value+128.
+ */
+(function (root) {
+  'use strict';
+  const td = new TextDecoder('utf-8');
+
+  function str(dv, off, n) {
+    let s = '';
+    for (let i = 0; i < n; i++) s += String.fromCharCode(dv.getUint8(off + i));
+    return s;
+  }
+  function systime(dv, off) {
+    const w = [];
+    for (let i = 0; i < 8; i++) w.push(dv.getUint16(off + 2 * i, true));
+    const [year, month, , day, hour, min, sec, ms] = w;
+    const p = (x) => String(x).padStart(2, '0');
+    return { year, month, day, hour, min, sec, ms,
+             iso: `${year}-${p(month)}-${p(day)}T${p(hour)}:${p(min)}:${p(sec)}.${String(ms).padStart(3, '0')}Z` };
+  }
+  function f32toi16arr(fa) {
+    const out = new Int16Array(fa.length);
+    for (let i = 0; i < fa.length; i++) {
+      const v = fa[i] < -1 ? -1 : fa[i] > 1 ? 1 : fa[i];
+      out[i] = Math.max(-32768, Math.min(32767, Math.round(v * 32768)));
+    }
+    return out;
+  }
+  function f32toi16(buf, off, len) {
+    const n = Math.floor(len / 4) * 4;
+    return f32toi16arr(new Float32Array(buf, off, n / 4));
+  }
+  function dropsOf(meta) {
+    return ((meta && meta.annotations) || [])
+      .filter(a => a['core:label'] === 'drop')
+      .map(a => ({ sample: a['core:sample_start'] || 0, count: a['core:sample_count'] || 0 }));
+  }
+  function segsOf(meta) {
+    return ((meta && meta.captures) || []).map(c => ({ sample: c['core:sample_start'] || 0, datetime: c['core:datetime'] || null }));
+  }
+  function hints(name) {
+    const m = /_fs([0-9.]+)_bw([0-9.]+)_f([0-9.]+)([MG]?)/i.exec(name || '');
+    if (!m) return {};
+    const fs = parseFloat(m[1]);
+    let f = parseFloat(m[3]);
+    if (m[4] === 'M') f *= 1e6; else if (m[4] === 'G') f *= 1e9;
+    return { fs: isFinite(fs) ? fs : undefined, centerHz: isFinite(f) ? f : undefined, bw: parseFloat(m[2]) || undefined };
+  }
+
+  function parseWav(buf) {
+    const dv = new DataView(buf);
+    const tag = str(dv, 0, 4);
+    if (tag !== 'RIFF' && tag !== 'RF64') throw new Error('not a WAV file');
+    if (str(dv, 8, 4) !== 'WAVE') throw new Error('not a WAVE file');
+    let off = 12, fmt = null, dataOff = -1, dataSize = 0, ds64 = null, auxi = null, sigm = null;
+    while (off + 8 <= buf.byteLength) {
+      const id = str(dv, off, 4);
+      const sz = dv.getUint32(off + 4, true);
+      const body = off + 8;
+      if (id === 'ds64') {
+        ds64 = { data: Number(dv.getBigUint64(body + 8, true)) };
+      } else if (id === 'fmt ') {
+        fmt = { format: dv.getUint16(body, true), ch: dv.getUint16(body + 2, true),
+                rate: dv.getUint32(body + 4, true), bits: dv.getUint16(body + 14, true) };
+      } else if (id === 'data') {
+        dataOff = body;
+        dataSize = (sz === 0xFFFFFFFF && ds64) ? ds64.data : sz;
+      } else if (id === 'auxi') {
+        auxi = { start: systime(dv, body), stop: systime(dv, body + 16), freq: dv.getInt32(body + 32, true),
+                 ad: dv.getInt32(body + 36, true), bw: dv.getInt32(body + 44, true) };
+      } else if (id === 'sigm') {
+        sigm = JSON.parse(td.decode(new Uint8Array(buf, body, sz)));
+      }
+      const adv = (id === 'data' && sz === 0xFFFFFFFF && ds64) ? dataSize : sz;
+      off = body + adv + (adv & 1);
+    }
+    if (!fmt || dataOff < 0) throw new Error('WAV missing fmt/data');
+    if (dataSize > buf.byteLength - dataOff) dataSize = buf.byteLength - dataOff;
+    let fmtOut, iq;
+    if (fmt.format === 3 && fmt.bits === 32) { iq = f32toi16(buf, dataOff, dataSize); fmtOut = 'iq16'; }
+    else if (fmt.format === 1 && fmt.bits === 16) { iq = new Int16Array(buf.slice(dataOff, dataOff + (dataSize & ~1))); fmtOut = 'iq16'; }
+    else if (fmt.format === 1 && fmt.bits === 8) {
+      const u = new Uint8Array(buf, dataOff, dataSize);
+      iq = new Int8Array(dataSize);
+      for (let i = 0; i < dataSize; i++) iq[i] = u[i] - 128;
+      fmtOut = 'iq8';
+    } else throw new Error('unsupported WAV format ' + fmt.format + '/' + fmt.bits);
+    const g = (sigm && sigm.global) || {};
+    return {
+      fmt: fmtOut, iq,
+      fs: g['core:sample_rate'] || fmt.rate,
+      centerHz: g['core:frequency'] || (auxi ? auxi.freq : null),
+      datetime: g['core:datetime'] || (auxi ? auxi.start.iso : null),
+      meta: sigm, drops: dropsOf(sigm), segments: segsOf(sigm), source: 'wav'
+    };
+  }
+
+  function iqFor(dt, buf) {
+    if (dt === 'ci16_le') return { fmt: 'iq16', iq: new Int16Array(buf) };
+    if (dt === 'ci8') return { fmt: 'iq8', iq: new Int8Array(buf) };
+    if (dt === 'cu8') {
+      const u = new Uint8Array(buf), a = new Int8Array(u.length);
+      for (let i = 0; i < u.length; i++) a[i] = u[i] - 128;
+      return { fmt: 'iq8', iq: a };
+    }
+    if (dt === 'cf32_le') return { fmt: 'iq16', iq: f32toi16arr(new Float32Array(buf)) };
+    throw new Error('unsupported SigMF datatype ' + dt);
+  }
+  function parseSigmf(meta, data) {
+    const g = (meta && meta.global) || {};
+    const q = iqFor(g['core:datatype'], data);
+    return {
+      fmt: q.fmt, iq: q.iq, fs: g['core:sample_rate'] || null,
+      centerHz: g['core:frequency'] || null, datetime: g['core:datetime'] || null,
+      meta, drops: dropsOf(meta), segments: segsOf(meta), source: 'sigmf'
+    };
+  }
+  function parseSigmfTar(buf) {
+    const u = new Uint8Array(buf);
+    let off = 0, meta = null, data = null;
+    while (off + 512 <= u.length) {
+      const name = td.decode(u.subarray(off, off + 100)).replace(/\0.*$/, '');
+      if (!name) break;
+      const size = parseInt(td.decode(u.subarray(off + 124, off + 136)).replace(/\0.*$/, '').trim() || '0', 8) || 0;
+      const body = off + 512;
+      if (/\.sigmf-meta$/.test(name)) meta = JSON.parse(td.decode(u.subarray(body, body + size)));
+      if (/\.sigmf-data$/.test(name)) data = buf.slice(body, body + size);
+      off += 512 + Math.ceil(size / 512) * 512;
+    }
+    if (!meta || !data) throw new Error('sigmf tar missing meta/data');
+    return parseSigmf(meta, data);
+  }
+  function parseRaw(name, buf) {
+    const n = (name || '').toLowerCase();
+    let fmt, iq;
+    if (/\.(cs16|iq16)$/.test(n)) { iq = new Int16Array(buf.slice(0, buf.byteLength & ~1)); fmt = 'iq16'; }
+    else if (/\.(cs8|iq8)$/.test(n)) { iq = new Int8Array(buf.slice(0)); fmt = 'iq8'; }
+    else if (/\.cu8$/.test(n)) {
+      const u = new Uint8Array(buf), a = new Int8Array(u.length);
+      for (let i = 0; i < u.length; i++) a[i] = u[i] - 128;
+      iq = a; fmt = 'iq8';
+    } else if (/\.(cf32|cfile|fc32)$/.test(n)) { iq = f32toi16arr(new Float32Array(buf)); fmt = 'iq16'; }
+    else throw new Error('unrecognised raw capture extension');
+    const h = hints(name);
+    return { fmt, iq, fs: h.fs || null, centerHz: h.centerHz || null, datetime: null,
+             meta: null, drops: [], segments: [], source: 'raw' };
+  }
+  function parse(name, buf) {
+    const head = new Uint8Array(buf, 0, Math.min(12, buf.byteLength));
+    const magic = String.fromCharCode(head[0] || 0, head[1] || 0, head[2] || 0, head[3] || 0);
+    if (magic === 'RIFF' || magic === 'RF64') return parseWav(buf);
+    if (/\.sigmf$/i.test(name || '')) return parseSigmfTar(buf);
+    if (buf.byteLength > 262 && td.decode(new Uint8Array(buf, 257, 5)) === 'ustar') return parseSigmfTar(buf);
+    return parseRaw(name, buf);
+  }
+
+  root.IQReaders = { parse, parseWav, parseSigmf, parseSigmfTar, parseRaw, hints };
+  if (typeof module !== 'undefined' && module.exports) module.exports = root.IQReaders;
+})(typeof globalThis !== 'undefined' ? globalThis : this);
+
+</script>
+<script>
+// BEGIN DSP
+const DSP = (function () {
+  'use strict';
+
+  function scaleFor(fmt) { return fmt === 'iq16' ? 1 / 32768 : 1 / 128; }
+
+  function fft(re, im) {
+    const n = re.length;
+    for (let i = 1, j = 0; i < n; i++) {
+      let bit = n >> 1;
+      for (; j & bit; bit >>= 1) j ^= bit;
+      j ^= bit;
+      if (i < j) {
+        let t = re[i]; re[i] = re[j]; re[j] = t;
+        t = im[i]; im[i] = im[j]; im[j] = t;
+      }
+    }
+    for (let len = 2; len <= n; len <<= 1) {
+      const ang = -2 * Math.PI / len;
+      const wr = Math.cos(ang), wi = Math.sin(ang);
+      const half = len >> 1;
+      for (let i = 0; i < n; i += len) {
+        let cr = 1, ci = 0;
+        for (let j = 0; j < half; j++) {
+          const a = i + j, b = a + half;
+          const xr = re[b] * cr - im[b] * ci;
+          const xi = re[b] * ci + im[b] * cr;
+          re[b] = re[a] - xr;
+          im[b] = im[a] - xi;
+          re[a] += xr;
+          im[a] += xi;
+          const ncr = cr * wr - ci * wi;
+          ci = cr * wi + ci * wr;
+          cr = ncr;
+        }
+      }
+    }
+  }
+
+  function params(cfg) {
+    const m = 1 << cfg.sf;
+    const n = Math.round(m * cfg.fs / cfg.bw);
+    if (n < 8 || (n & (n - 1)) !== 0) {
+      throw new Error('symbol length ' + n + ' is not a power of two; use a sample rate that is a power-of-two multiple of the bandwidth');
+    }
+    return { M: m, N: n, os: cfg.fs / cfg.bw, binHz: cfg.bw / m, symbolSeconds: n / cfg.fs };
+  }
+
+  function makeChirp(cfg, p, down) {
+    const n = p.N, tSym = n / cfg.fs, rate = cfg.bw / tSym;
+    const f0 = down ? cfg.bw / 2 : -cfg.bw / 2;
+    const slope = down ? -rate : rate;
+    const re = new Float64Array(n), im = new Float64Array(n);
+    for (let k = 0; k < n; k++) {
+      const t = k / cfg.fs;
+      const ph = 2 * Math.PI * (f0 * t + 0.5 * slope * t * t);
+      re[k] = Math.cos(ph);
+      im[k] = Math.sin(ph);
+    }
+    return { re, im };
+  }
+
+  function dechirpSymbol(view, fmt, start, chirp, p, pad, work) {
+    const m = p.M, n = p.N, len = pad * n;
+    if (!work || work.re.length !== len) {
+      work = { re: new Float64Array(len), im: new Float64Array(len) };
+    }
+    const re = work.re, im = work.im;
+    const mag = new Float32Array(m);
+    const sc = scaleFor(fmt), cr = chirp.re, ci = chirp.im;
+    for (let k = 0; k < n; k++) {
+      const idx = 2 * (start + k);
+      const zr = view[idx] * sc, zi = view[idx + 1] * sc;
+      re[k] = zr * cr[k] + zi * ci[k];
+      im[k] = zi * cr[k] - zr * ci[k];
+    }
+    for (let k = n; k < len; k++) { re[k] = 0; im[k] = 0; }
+    fft(re, im);
+    let sum = 0, best = 0, bestMag2 = -1;
+    for (let k = 0; k < m; k++) {
+      let peak = 0;
+      const base = k * pad;
+      for (let j = 0; j < pad; j++) {
+        const q = re[base + j], w = im[base + j];
+        const v = q * q + w * w;
+        if (v > peak) peak = v;
+        if (v > bestMag2) { bestMag2 = v; best = base + j; }
+      }
+      const root = Math.sqrt(peak);
+      mag[k] = root;
+      sum += root;
+    }
+    const nf = m * pad;
+    const prev = (best - 1 + nf) % nf, next = (best + 1) % nf;
+    const vm = Math.sqrt(re[prev] * re[prev] + im[prev] * im[prev]);
+    const v0 = Math.sqrt(bestMag2);
+    const vp = Math.sqrt(re[next] * re[next] + im[next] * im[next]);
+    const den = vm - 2 * v0 + vp;
+    let d = den !== 0 ? 0.5 * (vm - vp) / den : 0;
+    d = Math.max(-0.5, Math.min(0.5, d));
+    const peak = ((best + d) / pad) % m;
+    return { mag, peak, peakMag: v0, prominence: v0 / (sum / m + 1e-20), work };
+  }
+
+  function correlationAt(view, fmt, off, chirp, n) {
+    const sc = scaleFor(fmt), cr = chirp.re, ci = chirp.im;
+    let sr = 0, si = 0, energy = 0;
+    for (let k = 0; k < n; k++) {
+      const idx = 2 * (off + k);
+      const zr = view[idx] * sc, zi = view[idx + 1] * sc;
+      sr += zr * cr[k] + zi * ci[k];
+      si += zi * cr[k] - zr * ci[k];
+      energy += zr * zr + zi * zi;
+    }
+    return (sr * sr + si * si) / (energy + 1e-20);
+  }
+
+  /* Power-burst starts using the reference drift tool's block/threshold.
+     The drift panel analyses from one of these, while the display uses the
+     symbol-aligned correlation start. */
+  function powerRegionStarts(view, fmt, cfg) {
+    const total = Math.floor(view.length / 2);
+    const block = Math.max(1, Math.round(cfg.fs / 1000));
+    const nb = Math.floor(total / block);
+    if (nb < 4) return [];
+    const sc = scaleFor(fmt);
+    const powers = new Float64Array(nb);
+    for (let b = 0; b < nb; b++) {
+      let e = 0;
+      const base = 2 * b * block, end = base + 2 * block;
+      for (let i = base; i < end; i += 2) {
+        const r = view[i] * sc, q = view[i + 1] * sc;
+        e += r * r + q * q;
+      }
+      powers[b] = e / block;
+    }
+    const sorted = Array.from(powers).sort((a, b) => a - b);
+    const noise = sorted[Math.floor(nb * 0.1)] || 0;
+    const top = sorted[nb - 1] || 0;
+    if (top <= noise * 1.5) return [];
+    const thr = (noise + top) / 2;
+    const out = [];
+    let idx = [];
+    for (let b = 0; b < nb; b++) if (powers[b] > thr) idx.push(b);
+    if (!idx.length) return out;
+    let run = [idx[0]];
+    for (let i = 1; i < idx.length; i++) {
+      if (idx[i] - idx[i - 1] > 50) {
+        if (run.length > 4 && (run[run.length - 1] - run[0] + 1) * block / cfg.fs >= 0.05) {
+          out.push(run[0] * block);
+        }
+        run = [idx[i]];
+      } else run.push(idx[i]);
+    }
+    if (run.length > 4 && (run[run.length - 1] - run[0] + 1) * block / cfg.fs >= 0.05) {
+      out.push(run[0] * block);
+    }
+    return out;
+  }
+
+  function detectPackets(view, fmt, cfg, p, maxPackets) {
+    const total = Math.floor(view.length / 2);
+    const block = Math.max(64, p.N >> 3);
+    const nb = Math.floor(total / block);
+    if (nb < 4) return [];
+    const sc = scaleFor(fmt);
+    const powers = new Float64Array(nb);
+    for (let b = 0; b < nb; b++) {
+      let e = 0;
+      const base = 2 * b * block, end = base + 2 * block;
+      for (let i = base; i < end; i += 2) {
+        const r = view[i] * sc, q = view[i + 1] * sc;
+        e += r * r + q * q;
+      }
+      powers[b] = e / block;
+    }
+    const sorted = Array.from(powers).sort((a, b) => a - b);
+    const floor = sorted[Math.floor(nb * 0.2)] || 0;
+    const top = sorted[nb - 1] || 0;
+    if (top <= floor * 1.5) return [];
+    const threshold = floor + Math.max(floor * 1.5, (top - floor) * 0.08);
+    const regions = [];
+    let inRegion = false, first = 0, lastAbove = -1;
+    for (let b = 0; b < nb; b++) {
+      if (powers[b] > threshold) {
+        if (!inRegion) { inRegion = true; first = b; }
+        lastAbove = b;
+      } else if (inRegion && b - lastAbove > 2) {
+        regions.push([first * block, (lastAbove + 1) * block]);
+        inRegion = false;
+      }
+    }
+    if (inRegion) regions.push([first * block, (lastAbove + 1) * block]);
+
+    const chirp = makeChirp(cfg, p);
+    const pstarts = powerRegionStarts(view, fmt, cfg);
+    const found = [];
+    for (const region of regions.slice(0, 24)) {
+      const a = region[0];
+      const lo = Math.max(0, a - (p.N >> 2));
+      const hi = Math.min(total - p.N, a + (p.N >> 2));
+      if (hi <= lo) continue;
+      const step = Math.max(4, p.N >> 9);
+      let best = -1, bestOff = lo;
+      for (let off = lo; off <= hi; off += step) {
+        const v = correlationAt(view, fmt, off, chirp, p.N);
+        if (v > best) { best = v; bestOff = off; }
+      }
+      const rlo = Math.max(lo, bestOff - step), rhi = Math.min(hi, bestOff + step);
+      for (let off = rlo; off <= rhi; off++) {
+        const v = correlationAt(view, fmt, off, chirp, p.N);
+        if (v > best) { best = v; bestOff = off; }
+      }
+      let powerStart = bestOff;
+      if (pstarts.length) {
+        powerStart = pstarts.reduce((x, y) => Math.abs(y - bestOff) < Math.abs(x - bestOff) ? y : x);
+      }
+      found.push({ start: bestOff, powerStart, strength: best, time: bestOff / cfg.fs });
+    }
+    found.sort((x, y) => y.strength - x.strength);
+    const kept = [];
+    for (const item of found) {
+      if (!kept.some(k => Math.abs(k.start - item.start) < p.N / 2)) kept.push(item);
+    }
+    return kept.slice(0, maxPackets || 20);
+  }
+
+  function fitSlope(xs, ys) {
+    const n = xs.length;
+    if (n < 2) return 0;
+    let sx = 0, sy = 0, sxx = 0, sxy = 0;
+    for (let i = 0; i < n; i++) {
+      sx += xs[i]; sy += ys[i]; sxx += xs[i] * xs[i]; sxy += xs[i] * ys[i];
+    }
+    const den = n * sxx - sx * sx;
+    return den ? (n * sxy - sx * sy) / den : 0;
+  }
+
+  function medianOf(a) {
+    if (!a.length) return 0;
+    a = a.slice().sort((x, y) => x - y);
+    const n = a.length;
+    return (n & 1) ? a[(n - 1) >> 1] : 0.5 * (a[n / 2 - 1] + a[n / 2]);
+  }
+
+  /* Least squares with a few rounds of MAD outlier rejection. One wrong
+     integer unwrap must not tilt the whole timing fit. */
+  function fitSlopeRobust(xs, ys) {
+    if (xs.length < 2) return 0;
+    let keep = xs.map(() => true);
+    let slope = fitSlope(xs, ys);
+    for (let iter = 0; iter < 4; iter++) {
+      let n = 0, sx = 0, sy = 0, sxx = 0, sxy = 0;
+      for (let i = 0; i < xs.length; i++) {
+        if (!keep[i]) continue;
+        n++; sx += xs[i]; sy += ys[i]; sxx += xs[i] * xs[i]; sxy += xs[i] * ys[i];
+      }
+      if (n < 3) break;
+      const den = n * sxx - sx * sx;
+      if (!den) break;
+      slope = (n * sxy - sx * sy) / den;
+      const ic = (sy - slope * sx) / n;
+      const idx = [], res = [];
+      for (let i = 0; i < xs.length; i++) {
+        if (!keep[i]) continue;
+        idx.push(i); res.push(ys[i] - (slope * xs[i] + ic));
+      }
+      const med = medianOf(res);
+      const mad = medianOf(res.map(r => Math.abs(r - med)));
+      let changed = false;
+      for (let j = 0; j < idx.length; j++) {
+        if (Math.abs(res[j] - med) > 3 * (mad + 1e-9)) { keep[idx[j]] = false; changed = true; }
+      }
+      if (!changed) break;
+    }
+    const kx = [], ky = [];
+    for (let i = 0; i < xs.length; i++) if (keep[i]) { kx.push(xs[i]); ky.push(ys[i]); }
+    return fitSlope(kx, ky);
+  }
+
+  function analyzePacket(view, fmt, start, cfg, p, opts) {
+    opts = opts || {};
+    const total = Math.floor(view.length / 2);
+    const avail = Math.max(0, Math.floor((total - start) / p.N));
+    const count = Math.min(opts.maxSymbols || 512, avail);
+    // A 16x pad gives fine bin steps; the parabolic peak below refines further.
+    // Long captures use 8x to stay responsive, still with interpolation.
+    const pad = opts.pad || (p.N <= 4096 ? 16 : 8);
+    const chirp = makeChirp(cfg, p, false);
+    const downChirp = makeChirp(cfg, p, true);
+    let work = null, workDown = null;
+    const rows = new Array(count), peaks = new Array(count), prominence = new Array(count);
+    const downPeaks = new Array(count), downProm = new Array(count);
+    function compute(s, shift) {
+      const r = dechirpSymbol(view, fmt, start + s * p.N + shift, chirp, p, pad, work);
+      work = r.work;
+      rows[s] = r.mag; peaks[s] = r.peak; prominence[s] = r.prominence;
+    }
+    function computeDown(s) {
+      const r = dechirpSymbol(view, fmt, start + s * p.N, downChirp, p, pad, workDown);
+      workDown = r.work;
+      downPeaks[s] = r.peak; downProm[s] = r.prominence;
+    }
+    const preamble = Math.max(0, opts.preamble || 0);
+    const scanEnd = Math.min(count, Math.max(preamble + 12, 24));
+    for (let s = 0; s < scanEnd; s++) { compute(s, 0); computeDown(s); }
+
+    // The SFD is the pair of consecutive down-chirps after the preamble.
+    let sfdStart = null;
+    const isDown = s => downProm[s] >= 3 && downProm[s] > prominence[s] * 1.5;
+    for (let s = Math.max(0, preamble - 2); s + 1 < scanEnd; s++) {
+      if (isDown(s) && isDown(s + 1)) { sfdStart = s; break; }
+    }
+    if (sfdStart === null) {
+      for (let s = 0; s + 1 < scanEnd; s++) {
+        if (isDown(s) && isDown(s + 1)) { sfdStart = s; break; }
+      }
+    }
+    const shift = (sfdStart === null || opts.noShift) ? 0 : (p.N >> 2);
+    if (sfdStart !== null) {
+      for (let s = sfdStart + 2; s < scanEnd; s++) compute(s, shift);
+    }
+    for (let s = scanEnd; s < count; s++) compute(s, shift);
+
+    const valid = prominence.map(v => v >= 8);
+    const signed = v => v <= p.M / 2 ? v : v - p.M;
+    const median = a => a.length ? medianOf(a) : null;
+
+    // The preamble is the leading run of up-chirps with the same zero-data
+    // peak. The sync up-chirps after it carry data and must not seed the fit.
+    const signedPeak = s => signed(peaks[s]);
+    let preEnd = 0;
+    {
+      const seed = [];
+      for (let s = 0; s < Math.min(count, 8); s++) if (valid[s]) seed.push(signedPeak(s));
+      const ref = seed.length ? medianOf(seed) : 0;
+      while (preEnd < count && valid[preEnd] && Math.abs(signedPeak(preEnd) - ref) <= 2) preEnd++;
+    }
+    if (preEnd < 1) preEnd = Math.min(count, Math.max(1, preamble));
+
+    // Preamble up-chirps and SFD down-chirps separate carrier from timing:
+    // an up-chirp peaks at CFO - rate*tau, a down-chirp at CFO + rate*tau.
+    const upVals = [];
+    for (let s = 0; s < preEnd; s++) if (valid[s]) upVals.push(signed(peaks[s]));
+    const dnVals = [];
+    if (sfdStart !== null) {
+      for (let s = sfdStart; s < Math.min(count, sfdStart + 2); s++) {
+        if (downProm[s] >= 3) dnVals.push(signed(downPeaks[s]));
+      }
+    }
+    const upMed = median(upVals), dnMed = median(dnVals);
+    const carrierBins = upMed === null ? 0 : (dnMed === null ? upMed : (upMed + dnMed) / 2);
+    const tauBins = (upMed === null || dnMed === null) ? null : (dnMed - upMed) / 2;
+
+    // One velocity estimate from the preamble, no feedback afterwards.
+    let velocityBins = 0;
+    {
+      const xs = [], ys = [];
+      for (let s = 0; s < preEnd; s++) if (valid[s]) { xs.push(s); ys.push(signed(peaks[s])); }
+      if (xs.length >= 3) velocityBins = fitSlopeRobust(xs, ys);
+    }
+
+    const cfoBins = new Array(count).fill(NaN);
+    const cfoHz = new Array(count).fill(NaN);
+    const uncertain = new Array(count).fill(false);
+    let lastCfo = carrierBins, lastS = -1;
+    for (let s = 0; s < count; s++) {
+      if (!valid[s]) continue;
+      const frac = peaks[s] - Math.floor(peaks[s]); // in [0, 1)
+      let cur;
+      if (s < preEnd) {
+        cur = signed(peaks[s]);
+        lastCfo = cur; lastS = s;
+      } else {
+        const pred = lastCfo + velocityBins * (s - lastS);
+        cur = Math.round(pred - frac) + frac;
+        const unc = Math.abs(frac - 0.5) < 0.1;
+        uncertain[s] = unc;
+        if (!unc) { lastCfo = cur; lastS = s; }
+      }
+      cfoBins[s] = cur;
+      cfoHz[s] = cur * p.binHz;
+    }
+    if (sfdStart !== null) {
+      for (let s = sfdStart; s < Math.min(count, sfdStart + 2); s++) {
+        cfoBins[s] = NaN; cfoHz[s] = NaN;
+      }
+    }
+
+    const xs = [], ys = [];
+    for (let s = 0; s < count; s++) {
+      if (Number.isFinite(cfoHz[s]) && !uncertain[s]) {
+        xs.push((s + 0.5) * p.symbolSeconds);
+        ys.push(cfoHz[s]);
+      }
+    }
+    const slopeHzPerS = fitSlopeRobust(xs, ys);
+    const mu = cfg.bw / p.symbolSeconds;
+    const usable = [];
+    for (let s = 0; s < count; s++) {
+      if (Number.isFinite(cfoHz[s]) && !uncertain[s]) usable.push(s);
+    }
+    const firstUsable = usable.length ? usable[0] : 0;
+    const lastUsable = usable.length ? usable[usable.length - 1] : 0;
+    const slipPerSymbolUs = -slopeHzPerS * p.symbolSeconds / mu * 1e6;
+    const timing = {
+      ppm: -slopeHzPerS / mu * 1e6,
+      slipPerSymbolUs,
+      totalUs: slipPerSymbolUs * Math.max(0, lastUsable - firstUsable),
+      fracStart: ((cfoHz[firstUsable] / p.binHz) % 1 + 1) % 1,
+      fracEnd: ((cfoHz[lastUsable] / p.binHz) % 1 + 1) % 1,
+      carrierHz: carrierBins * p.binHz,
+      carrierBins, tauBins,
+      tauSamples: tauBins === null ? null : tauBins * p.N / p.M,
+      velocityBins,
+      uncertainCount: uncertain.filter(Boolean).length
+    };
+    return {
+      rows, peaks, prominence, valid, cfoBins, cfoHz, anchorBins: carrierBins,
+      anchorAt: firstUsable, symbolSeconds: p.symbolSeconds, symbolSamples: p.N,
+      count, start, binHz: p.binHz, sfdStart, payloadShift: shift,
+      slopeHzPerS, timing, uncertain, downPeaks, downProm, preambleEnd: preEnd
+    };
+  }
+
+  /* Drift-only analysis: dechirp the up-chirps from the power-burst start
+     with no display shift, track the fractional peak once with a fixed
+     preamble velocity, and robust-fit the slope. This mirrors the SDR
+     drift method and is kept separate from the symbol-aligned display. */
+  function analyzeDrift(view, fmt, start, cfg, p, opts) {
+    opts = opts || {};
+    const total = Math.floor(view.length / 2);
+    const avail = Math.max(0, Math.floor((total - start) / p.N));
+    const count = Math.min(opts.maxSymbols || 512, avail);
+    const pad = opts.pad || (p.N <= 4096 ? 16 : 8);
+    const chirp = makeChirp(cfg, p, false);
+    let work = null;
+    const peaks = new Array(count), prominence = new Array(count), valid = new Array(count);
+    for (let s = 0; s < count; s++) {
+      const r = dechirpSymbol(view, fmt, start + s * p.N, chirp, p, pad, work);
+      work = r.work;
+      peaks[s] = r.peak; prominence[s] = r.prominence; valid[s] = r.prominence >= 8;
+    }
+    const signed = v => v <= p.M / 2 ? v : v - p.M;
+    const seed = [];
+    for (let s = 0; s < Math.min(count, 8); s++) if (valid[s]) seed.push(signed(peaks[s]));
+    const ref = seed.length ? medianOf(seed) : 0;
+    let preEnd = 0;
+    while (preEnd < count && valid[preEnd] && Math.abs(signed(peaks[preEnd]) - ref) <= 2) preEnd++;
+    if (preEnd < 1) preEnd = Math.min(count, Math.max(1, opts.preamble || 0));
+    let velocityBins = 0;
+    {
+      const xs = [], ys = [];
+      for (let s = 0; s < preEnd; s++) if (valid[s]) { xs.push(s); ys.push(signed(peaks[s])); }
+      if (xs.length >= 3) velocityBins = fitSlopeRobust(xs, ys);
+    }
+    const cfoBins = new Array(count).fill(NaN);
+    const cfoHz = new Array(count).fill(NaN);
+    const uncertain = new Array(count).fill(false);
+    let lastCfo = ref, lastS = -1;
+    for (let s = 0; s < count; s++) {
+      if (!valid[s]) continue;
+      const frac = peaks[s] - Math.floor(peaks[s]);
+      let cur;
+      if (s < preEnd) {
+        cur = signed(peaks[s]);
+        lastCfo = cur; lastS = s;
+      } else {
+        const pred = lastCfo + velocityBins * (s - lastS);
+        cur = Math.round(pred - frac) + frac;
+        const unc = Math.abs(frac - 0.5) < 0.1;
+        uncertain[s] = unc;
+        if (!unc) { lastCfo = cur; lastS = s; }
+      }
+      cfoBins[s] = cur;
+      cfoHz[s] = cur * p.binHz;
+    }
+    const xs = [], ys = [];
+    for (let s = 0; s < count; s++) {
+      if (Number.isFinite(cfoHz[s]) && !uncertain[s]) {
+        xs.push((s + 0.5) * p.symbolSeconds); ys.push(cfoHz[s]);
+      }
+    }
+    const slopeHzPerS = fitSlopeRobust(xs, ys);
+    const mu = cfg.bw / p.symbolSeconds;
+    const usable = [];
+    for (let s = 0; s < count; s++) if (Number.isFinite(cfoHz[s]) && !uncertain[s]) usable.push(s);
+    const firstUsable = usable.length ? usable[0] : 0;
+    const lastUsable = usable.length ? usable[usable.length - 1] : 0;
+    const slipPerSymbolUs = -slopeHzPerS * p.symbolSeconds / mu * 1e6;
+    return {
+      count, start, peaks, prominence, valid, cfoBins, cfoHz, uncertain,
+      slopeHzPerS, preambleEnd: preEnd, velocityBins, binHz: p.binHz,
+      symbolSeconds: p.symbolSeconds,
+      timing: {
+        ppm: -slopeHzPerS / mu * 1e6,
+        slipPerSymbolUs,
+        totalUs: slipPerSymbolUs * Math.max(0, lastUsable - firstUsable),
+        fracStart: ((cfoHz[firstUsable] / p.binHz) % 1 + 1) % 1,
+        fracEnd: ((cfoHz[lastUsable] / p.binHz) % 1 + 1) % 1,
+        uncertainCount: uncertain.filter(Boolean).length
+      }
+    };
+  }
+
+  function waterfallData(view, fmt, startSample, endSample, cols, fftSize) {
+    const total = Math.floor(view.length / 2);
+    const span = Math.max(1, endSample - startSample);
+    const win = new Float64Array(fftSize);
+    for (let i = 0; i < fftSize; i++) win[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / fftSize);
+    const re = new Float64Array(fftSize), im = new Float64Array(fftSize);
+    const out = new Float32Array(cols * fftSize);
+    const sc = scaleFor(fmt);
+    for (let c = 0; c < cols; c++) {
+      const center = startSample + (c + 0.5) * span / cols;
+      const s0 = Math.round(center - fftSize / 2);
+      for (let i = 0; i < fftSize; i++) {
+        const idx = s0 + i;
+        if (idx >= 0 && idx < total) {
+          const j = 2 * idx;
+          re[i] = view[j] * sc * win[i];
+          im[i] = view[j + 1] * sc * win[i];
+        } else { re[i] = 0; im[i] = 0; }
+      }
+      fft(re, im);
+      for (let r = 0; r < fftSize; r++) {
+        const src = ((fftSize / 2 - r) % fftSize + fftSize) % fftSize;
+        const v = Math.sqrt(re[src] * re[src] + im[src] * im[src]);
+        out[c * fftSize + r] = 20 * Math.log10(v + 1e-12);
+      }
+    }
+    return { cols, fftSize, data: out };
+  }
+
+  function hann(n) {
+    const w = new Float64Array(n);
+    for (let i = 0; i < n; i++) w[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / n);
+    return w;
+  }
+
+  function percentile(values, p) {
+    const a = Array.from(values).sort((x, y) => x - y);
+    return a[Math.min(a.length - 1, Math.max(0, Math.floor(a.length * p)))] || 0;
+  }
+
+  function meanPower(view, fmt, a, b) {
+    const total = Math.floor(view.length / 2);
+    const lo = Math.max(0, a), hi = Math.min(b, total);
+    if (hi <= lo) return 0;
+    const sc = scaleFor(fmt);
+    let e = 0;
+    for (let i = lo; i < hi; i++) {
+      const j = 2 * i, r = view[j] * sc, q = view[j + 1] * sc;
+      e += r * r + q * q;
+    }
+    return e / (hi - lo);
+  }
+
+  /* Welch PSD of [a,b), returned in shifted order (index n/2 is 0 Hz). */
+  function psdAt(view, fmt, a, b) {
+    const total = Math.floor(view.length / 2);
+    const len = Math.min(b, total) - a;
+    if (len < 64) return null;
+    let nfft = 1024;
+    while (nfft > len) nfft >>= 1;
+    const win = hann(nfft), sc = scaleFor(fmt), hop = Math.max(1, nfft >> 1);
+    const re = new Float64Array(nfft), im = new Float64Array(nfft), acc = new Float64Array(nfft);
+    let frames = 0;
+    for (let s = a; s + nfft <= Math.min(b, total); s += hop) {
+      for (let i = 0; i < nfft; i++) {
+        const j = 2 * (s + i);
+        re[i] = view[j] * sc * win[i];
+        im[i] = view[j + 1] * sc * win[i];
+      }
+      fft(re, im);
+      for (let k = 0; k < nfft; k++) acc[k] += re[k] * re[k] + im[k] * im[k];
+      frames++;
+    }
+    if (!frames) return null;
+    const mag = new Float64Array(nfft);
+    for (let k = 0; k < nfft; k++) mag[k] = acc[(k + nfft / 2) % nfft] / frames;
+    return { mag, nfft };
+  }
+
+  /* Occupied band from a Welch PSD: centre and width between the -12 dB edges. */
+  function traceBand(psd, fs) {
+    const n = psd.nfft, m = psd.mag;
+    const db = new Float64Array(n);
+    for (let k = 0; k < n; k++) db[k] = 10 * Math.log10(m[k] + 1e-30);
+    const floor = percentile(db, 0.10), peak = percentile(db, 1.0);
+    const thr = Math.max(floor + 6, peak - 12);
+    let lo = -1, hi = -1;
+    for (let k = 0; k < n; k++) if (db[k] > thr) { if (lo < 0) lo = k; hi = k; }
+    if (lo < 0 || hi <= lo) { lo = 0; hi = n - 1; } // flat PSD (a chirp filling the capture): whole span
+    const fk = k => (k - n / 2) * fs / n;
+    const flo = fk(lo), fhi = fk(hi);
+    return { lo: flo, hi: fhi, centre: (flo + fhi) / 2, bw: fhi - flo, floor, peak, thr };
+  }
+
+  /* Standard LoRa BW and SF that fit a chirp slope (slope = BW^2 / 2^SF). The -12 dB edges
+     understate a chirp that fills the capture, so prefer the widest fitting BW at or above
+     60 % of the measured band and no wider than the sample rate. */
+  function bwFromSlope(slope, fs, measured) {
+    let best = null;
+    for (const bw of [31250, 62500, 125000, 250000]) { // no 500 kHz preset is in use on these benches
+      if (bw > fs + 1 || bw < 0.6 * measured) continue;
+      const sfx = Math.log2(bw * bw / slope), sf = Math.round(sfx);
+      if (sf < 5 || sf > 12 || Math.abs(sfx - sf) > 0.15) continue;
+      if (!best || bw > best.bw) best = { bw, sf };
+    }
+    return best;
+  }
+
+  /* SF from the chirp slope: slope = BW / (2^SF / BW) = BW^2 / 2^SF. */
+  function traceSf(view, fmt, a, b, fs, bw) {
+    const total = Math.floor(view.length / 2);
+    const nfft = 256, hop = 64, win = hann(nfft), sc = scaleFor(fmt);
+    const re = new Float64Array(nfft), im = new Float64Array(nfft);
+    const freqs = [], dt = hop / fs;
+    const end = Math.min(b, total);
+    for (let s = a; s + nfft <= end && freqs.length < 600; s += hop) {
+      for (let i = 0; i < nfft; i++) {
+        const j = 2 * (s + i);
+        re[i] = view[j] * sc * win[i];
+        im[i] = view[j + 1] * sc * win[i];
+      }
+      fft(re, im);
+      let best = 0, bv = -1;
+      for (let k = 0; k < nfft; k++) {
+        const p = (k + nfft / 2) % nfft, v = re[p] * re[p] + im[p] * im[p];
+        if (v > bv) { bv = v; best = k; }
+      }
+      const magAt = k => {
+        const p = ((k % nfft) + nfft) % nfft, q = (p + nfft / 2) % nfft;
+        return Math.hypot(re[q], im[q]);
+      };
+      const vm = magAt(best - 1), v0 = magAt(best), vp = magAt(best + 1);
+      const den = vm - 2 * v0 + vp;
+      let d = den !== 0 ? 0.5 * (vm - vp) / den : 0;
+      d = Math.max(-0.5, Math.min(0.5, d));
+      freqs.push(((best + d) - nfft / 2) * fs / nfft);
+    }
+    if (freqs.length < 4) return null;
+    const slopes = [];
+    for (let i = 1; i < freqs.length; i++) {
+      let df = freqs[i] - freqs[i - 1];
+      df = ((df + fs / 2) % fs + fs) % fs - fs / 2;
+      if (Math.abs(df) > 200 && Math.abs(df) < fs / 8) slopes.push(df / dt);
+    }
+    if (slopes.length < 3) return null;
+    const abs = slopes.map(Math.abs).sort((x, y) => x - y);
+    const med = abs[Math.floor(abs.length / 2)];
+    if (!isFinite(med) || med < 1e5) return null;
+    const sf = Math.round(Math.log2(bw * bw / med));
+    return (sf >= 5 && sf <= 12) ? { sf, slope: med } : null;
+  }
+
+  /* Every energy burst in the file, with centre, bandwidth and an SF estimate. */
+  function searchTraces(view, fmt, fs, maxTraces) {
+    const total = Math.floor(view.length / 2);
+    const block = Math.max(64, Math.round(fs / 8000));
+    const nb = Math.floor(total / block);
+    if (nb < 8) return [];
+    const sc = scaleFor(fmt), powers = new Float64Array(nb);
+    for (let b = 0; b < nb; b++) {
+      let e = 0;
+      const base = 2 * b * block, end = Math.min(2 * total, base + 2 * block);
+      for (let i = base; i < end; i += 2) {
+        const r = view[i] * sc, q = view[i + 1] * sc;
+        e += r * r + q * q;
+      }
+      powers[b] = e / block;
+    }
+    // Smooth over about 20 ms: a narrow receiver filter makes a chirp's power pulse once per sweep.
+    const sw = Math.max(1, Math.round(0.02 * fs / block)), sm = new Float64Array(nb);
+    let acc = 0;
+    for (let b = 0; b < nb; b++) {
+      acc += powers[b];
+      if (b >= sw) acc -= powers[b - sw];
+      sm[Math.max(0, b - (sw >> 1))] = acc / Math.min(b + 1, sw);
+    }
+    for (let b = 0; b < nb; b++) powers[b] = sm[b];
+    const floor = percentile(powers, 0.20), top = percentile(powers, 1.0);
+    if (top <= floor * 1.5) return [];
+    const thr = floor * 31.6; // 15 dB above the floor, independent of the strongest burst
+    const regions = [];
+    let inreg = false, first = 0, last = -1;
+    for (let b = 0; b < nb; b++) {
+      if (powers[b] > thr) {
+        if (!inreg) { inreg = true; first = b; }
+        last = b;
+      } else if (inreg && b - last > sw) {
+        regions.push([first * block, (last + 1) * block]);
+        inreg = false;
+      }
+    }
+    if (inreg) regions.push([first * block, (last + 1) * block]);
+    const out = [];
+    for (const [a, b] of regions) {
+      const dur = (b - a) / fs;
+      if (dur < 0.02) continue;
+      const psd = psdAt(view, fmt, a, b);
+      if (!psd) continue;
+      const band = traceBand(psd, fs);
+      if (!band) continue;
+      let sfEst = traceSf(view, fmt, a, b, fs, Math.max(band.bw, 1000));
+      const fit = sfEst ? bwFromSlope(sfEst.slope, fs, band.bw) : null;
+      if (fit) { band.bw = fit.bw; sfEst = { sf: fit.sf, slope: sfEst.slope }; }
+      else sfEst = null; // no standard SF/BW fits the slope: not a clean LoRa trace
+      const strength = 10 * Math.log10((meanPower(view, fmt, a, b) + 1e-30) / (floor + 1e-30));
+      out.push({ start: a, time: a / fs, dur, centre: band.centre, bw: band.bw,
+                 sf: sfEst ? sfEst.sf : null, strength });
+      if (out.length >= (maxTraces || 60)) break;
+    }
+    out.sort((x, y) => x.time - y.time);
+    return out;
+  }
+
+  return { fft, params, makeChirp, dechirpSymbol, detectPackets, analyzePacket, analyzeDrift, powerRegionStarts, fitSlopeRobust,
+           waterfallData, fitSlope, scaleFor, searchTraces };
+})();
+// END DSP
+
+(function () {
+  'use strict';
+  const els = {};
+  ['dechirpFollow', 'file', 'drop', 'fmt', 'fs', 'sf', 'bw', 'preamble', 'anchor', 'dbspan', 'fft',
+   'detect', 'demo', 'search', 'packets', 'startTime', 'useStart', 'zoomPacket', 'info', 'status',
+   'hintWarn', 'traceTable', 'traceRows',
+   'waterfall', 'zoomIn', 'zoomOut', 'fit', 'viewLabel',
+   'dechirp', 'dechirpView', 'drift', 'driftInfo'].forEach(id => { els[id] = document.getElementById(id); });
+
+  const state = {
+    buffer: null, view: null, fmt: 'iq8', total: 0,
+    viewStart: 0, viewEnd: 0, packets: [], traces: [], analysis: null, drift: null,
+    packetStart: 0, driftStart: 0, drag: null, pendingRender: false, fileName: "", centerHz: 0
+  };
+
+  const CMAP = [
+    [4, 4, 16], [24, 20, 72], [58, 32, 112], [96, 44, 122],
+    [134, 60, 112], [172, 82, 92], [208, 112, 60], [234, 156, 32],
+    [248, 206, 66], [252, 246, 170]
+  ];
+
+  function color(v) {
+    v = Math.max(0, Math.min(1, v));
+    const x = v * (CMAP.length - 1);
+    const i = Math.min(CMAP.length - 2, Math.floor(x));
+    const f = x - i, a = CMAP[i], b = CMAP[i + 1];
+    return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f];
+  }
+
+  function cfg() {
+    return { fs: +els.fs.value, bw: +els.bw.value, sf: +els.sf.value };
+  }
+
+  function setStatus(text, cls) {
+    els.status.textContent = text || '';
+    els.status.className = 'status' + (cls ? ' ' + cls : '');
+  }
+
+  function setup(canvas) {
+    const dpr = window.devicePixelRatio || 1;
+    const w = Math.max(200, canvas.clientWidth);
+    const h = Math.max(120, canvas.clientHeight);
+    if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+    }
+    const ctx = canvas.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+    return { ctx, w, h };
+  }
+
+  function drawText(ctx, text, x, y, align, colorCss) {
+    ctx.fillStyle = colorCss || '#8b98a9';
+    ctx.textAlign = align || 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, x, y);
+  }
+
+  /* Format from the extension, sample rate and bandwidth from _fs<rate>_bw<bw>. */
+  function applyFileHints(name) {
+    const ext = name.toLowerCase().split('.').pop();
+    const mult = s => (s === 'k' || s === 'K') ? 1e3 : (s === 'm' || s === 'M') ? 1e6
+      : (s === 'g' || s === 'G') ? 1e9 : 1;
+    let fmtSet = false, tagSet = false;
+    state.centerHz = 0;
+    if (ext === 'iq16') { els.fmt.value = 'iq16'; fmtSet = true; }
+    else if (ext === 'iq8') { els.fmt.value = 'iq8'; fmtSet = true; }
+    const m = name.match(/_fs(\d+(?:\.\d+)?)([kKmM]?)_bw(\d+(?:\.\d+)?)([kKmM]?)/);
+    if (m) {
+      els.fs.value = String(Math.round(parseFloat(m[1]) * mult(m[2])));
+      els.bw.value = String(Math.round(parseFloat(m[3]) * mult(m[4])));
+      tagSet = true;
+    }
+    const f = name.match(/_f(\d+(?:\.\d+)?)([kKmMgG]?)/);
+    if (f) state.centerHz = parseFloat(f[1]) * mult(f[2]);
+    if (tagSet) {
+      els.hintWarn.style.display = 'none';
+    } else {
+      els.hintWarn.textContent = 'No _fs<rate>_bw<bw> tag in the filename: ' +
+        (fmtSet ? '' : 'format, ') + 'sample rate and bandwidth below are a guess.';
+      els.hintWarn.style.display = 'block';
+    }
+    return { fmtSet, tagSet };
+  }
+
+  function applyParsed(r, name) {
+    state.fileName = name;
+    state.buffer = r.iq.buffer;
+    state.view = r.iq;
+    state.fmt = r.fmt;
+    els.fmt.value = r.fmt;
+    state.total = Math.floor(r.iq.length / 2);
+    if (r.fs) els.fs.value = String(r.fs);
+    if (r.centerHz) state.centerHz = r.centerHz;
+    state.meta = r.meta; state.drops = r.drops || []; state.segments = r.segments || [];
+    els.startTime.value = '0.000';
+    updateInfo();
+  }
+
+  async function loadFile(file) {
+    state.fileName = file.name;
+    applyFileHints(file.name);
+    setStatus('Reading ' + file.name + ' …');
+    try {
+      state.buffer = await file.arrayBuffer();
+      let parsed = null;
+      if (window.IQReaders) { try { parsed = IQReaders.parse(file.name, state.buffer); } catch (e) { parsed = null; } }
+      if (parsed) applyParsed(parsed, file.name); else rebuildView();
+      setStatus('Loaded ' + file.name + ', ' + state.total.toLocaleString() + ' samples. Finding packets …', 'ok');
+      fitView();
+      state.traces = [];
+      try { state.traces = DSP.searchTraces(state.view, state.fmt, +els.fs.value, 60); } catch (e) { state.traces = []; }
+      renderTraces();
+      const fitted = state.traces.filter(t => t.sf != null);
+      if (fitted.length) applyTraceAt(fitted.reduce((x, y) => (y.dur > x.dur ? y : x)).start);
+      findPackets();
+    } catch (e) {
+      setStatus('Could not read: ' + e.message, 'err');
+    }
+  }
+
+  function rebuildView() {
+    state.fmt = els.fmt.value;
+    if (!state.buffer) return;
+    if (state.fmt === 'iq16') {
+      const n = Math.floor(state.buffer.byteLength / 2);
+      state.view = new Int16Array(state.buffer, 0, n);
+    } else {
+      state.view = new Int8Array(state.buffer, 0, state.buffer.byteLength);
+    }
+    state.total = Math.floor(state.view.length / 2);
+    els.startTime.value = '0.000';
+    updateInfo();
+  }
+
+  function updateInfo() {
+    if (!state.total) { els.info.textContent = ''; return; }
+    const fs = +els.fs.value;
+    const secs = state.total / fs;
+    const bytes = state.buffer ? state.buffer.byteLength : 0;
+    const warn = bytes > 200 * 1024 * 1024 ? ' <span style="color:#ffb454">(above the 200 MB comfort limit)</span>' : '';
+    els.info.innerHTML = '<span class="mono">' + state.fileName + '</span> · ' +
+      state.total.toLocaleString() + ' samples · ' + secs.toFixed(3) + ' s · ' +
+      (bytes / 1048576).toFixed(1) + ' MB' + warn;
+  }
+
+  function fitView() {
+    state.viewStart = 0;
+    state.viewEnd = Math.max(1, state.total);
+    renderWaterfall();
+  }
+
+  function renderWaterfall() {
+    if (!state.view || !state.total) return;
+    const { ctx, w, h } = setup(els.waterfall);
+    const m = { l: 62, r: 12, t: 12, b: 44 };
+    const pw = Math.max(20, w - m.l - m.r), ph = Math.max(20, h - m.t - m.b);
+    const fs = +els.fs.value;
+    const span = Math.max(1, state.viewEnd - state.viewStart);
+    const cols = Math.max(32, Math.min(2048, Math.round(pw)));
+    const fftSize = +els.fft.value;
+    const res = DSP.waterfallData(state.view, state.fmt, state.viewStart, state.viewEnd, cols, fftSize);
+    const spanDb = Math.max(5, +els.dbspan.value);
+    let maxDb = -Infinity;
+    for (let i = 0; i < res.data.length; i++) if (res.data[i] > maxDb) maxDb = res.data[i];
+    const lo = maxDb - spanDb, hi = maxDb;
+
+    const img = ctx.createImageData(cols, fftSize);
+    const px = img.data;
+    for (let c = 0; c < cols; c++) {
+      for (let r = 0; r < fftSize; r++) {
+        const v = (res.data[c * fftSize + r] - lo) / (hi - lo);
+        const col = color(v);
+        const o = 4 * (r * cols + c);
+        px[o] = col[0]; px[o + 1] = col[1]; px[o + 2] = col[2]; px[o + 3] = 255;
+      }
+    }
+    const tmp = document.createElement('canvas');
+    tmp.width = cols; tmp.height = fftSize;
+    tmp.getContext('2d').putImageData(img, 0, 0);
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(tmp, m.l, m.t, pw, ph);
+
+    ctx.strokeStyle = '#2a3442';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(m.l + 0.5, m.t + 0.5, pw - 1, ph - 1);
+
+    ctx.font = '11px ui-monospace, Consolas, monospace';
+    const freqs = [fs / 2, fs / 4, 0, -fs / 4, -fs / 2];
+    freqs.forEach((f, i) => {
+      const y = m.t + (i / (freqs.length - 1)) * ph;
+      drawText(ctx, (f / 1000).toFixed(1), m.l - 8, y, 'right');
+      ctx.strokeStyle = '#1c2632';
+      ctx.beginPath(); ctx.moveTo(m.l, y); ctx.lineTo(m.l + pw, y); ctx.stroke();
+    });
+    ctx.save();
+    ctx.translate(11, m.t + ph / 2);
+    ctx.rotate(-Math.PI / 2);
+    drawText(ctx, 'frequency (kHz)', 0, 0, 'center');
+    ctx.restore();
+    for (let i = 0; i <= 4; i++) {
+      const x = m.l + (i / 4) * pw;
+      const t = (state.viewStart + (i / 4) * span) / fs;
+      drawText(ctx, t.toFixed(3), x, m.t + ph + 14, i === 0 ? 'left' : (i === 4 ? 'right' : 'center'));
+      ctx.strokeStyle = '#1c2632';
+      ctx.beginPath(); ctx.moveTo(x, m.t); ctx.lineTo(x, m.t + ph); ctx.stroke();
+    }
+    drawText(ctx, 'time (s)', m.l + pw / 2, h - 8, 'center');
+    if (els.dechirpFollow.checked && state.analysis) renderDechirp();
+
+    if (state.packetStart) {
+      const x = m.l + (state.packetStart - state.viewStart) / span * pw;
+      if (x >= m.l && x <= m.l + pw) {
+        ctx.strokeStyle = '#ffb454';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.moveTo(x, m.t); ctx.lineTo(x, m.t + ph); ctx.stroke();
+      }
+    }
+    els.viewLabel.textContent = (state.viewStart / fs).toFixed(3) + ' – ' +
+      (state.viewEnd / fs).toFixed(3) + ' s';
+  }
+
+  function scheduleWaterfall() {
+    if (state.pendingRender) return;
+    state.pendingRender = true;
+    requestAnimationFrame(() => { state.pendingRender = false; renderWaterfall(); });
+  }
+
+  function findPackets() {
+    if (!state.view || !state.total) return;
+    try {
+      const c = cfg(), p = DSP.params(c);
+      state.packets = DSP.detectPackets(state.view, state.fmt, c, p, 20);
+      els.packets.innerHTML = '<option value="">—</option>';
+      state.packets.forEach((pk, i) => {
+        const o = document.createElement('option');
+        o.value = String(i);
+        o.textContent = (i + 1) + ': ' + pk.time.toFixed(3) + ' s';
+        els.packets.appendChild(o);
+      });
+      if (state.packets.length) {
+        els.packets.value = '0';
+        selectPacket(0);
+        setStatus('Found ' + state.packets.length + ' burst' + (state.packets.length === 1 ? '' : 's') + '.', 'ok');
+      } else {
+        state.analysis = null; state.drift = null;
+        setStatus('No burst found. Set a start time manually or check the format and rate.', 'err');
+        renderDechirp(); renderDrift();
+      }
+    } catch (e) {
+      setStatus(e.message, 'err');
+    }
+  }
+
+  const LORA_BW = [31250, 62500, 125000, 250000, 500000, 1000000];
+  function snapBw(bw) {
+    let best = LORA_BW[0];
+    for (const v of LORA_BW) if (Math.abs(v - bw) < Math.abs(best - bw)) best = v;
+    return best;
+  }
+
+  function renderTraces() {
+    const rows = els.traceRows;
+    rows.innerHTML = '';
+    if (!state.traces || !state.traces.length) {
+      els.traceTable.style.display = 'none';
+      return;
+    }
+    state.traces.forEach((t, i) => {
+      const tr = document.createElement('tr');
+      const MHz = state.centerHz ? (state.centerHz + t.centre) / 1e6 : null;
+      const cells = [i + 1, t.time.toFixed(3),
+                     (t.centre / 1000).toFixed(1) + (MHz == null ? '' : ' (' + MHz.toFixed(4) + ' MHz)'),
+                     (t.bw / 1000).toFixed(1), t.sf == null ? '?' : t.sf,
+                     t.dur.toFixed(3), t.strength.toFixed(1)];
+      cells.forEach(v => {
+        const td = document.createElement('td');
+        td.textContent = String(v);
+        tr.appendChild(td);
+      });
+      tr.addEventListener('click', () => selectTrace(i));
+      rows.appendChild(tr);
+    });
+    els.traceTable.style.display = 'table';
+  }
+
+  function selectTrace(index) {
+    const t = state.traces[index];
+    if (!t) return;
+    const fs = +els.fs.value;
+    if (t.bw) els.bw.value = String(snapBw(t.bw));
+    if (t.sf != null) els.sf.value = String(t.sf);
+    state.packetStart = t.start;
+    els.startTime.value = (t.start / fs).toFixed(6);
+    const pad = Math.max(0.05, t.dur * 0.1);
+    state.viewStart = Math.max(0, Math.round((t.time - pad) * fs));
+    state.viewEnd = Math.min(state.total, Math.round((t.time + t.dur + pad) * fs));
+    renderWaterfall();
+    if (t.sf != null) analyze(t.start);
+  }
+
+  function runSearch() {
+    if (!state.view || !state.total) return;
+    setStatus('Searching for traces …');
+    try {
+      state.traces = DSP.searchTraces(state.view, state.fmt, +els.fs.value, 60);
+      renderTraces();
+      setStatus('Found ' + state.traces.length + ' trace' +
+        (state.traces.length === 1 ? '' : 's') + '.', state.traces.length ? 'ok' : 'err');
+    } catch (e) {
+      state.traces = [];
+      renderTraces();
+      setStatus('Search failed: ' + e.message, 'err');
+    }
+  }
+
+  /* Take SF and BW from the trace covering a sample, so each packet dechirps with its own settings. */
+  function applyTraceAt(sample) {
+    const fs = +els.fs.value;
+    const t = (state.traces || []).find(t => sample >= t.start - 0.05 * fs && sample <= t.start + (t.dur + 0.05) * fs);
+    if (!t || !t.bw || t.sf == null) return false;
+    const bw = String(snapBw(t.bw)), sf = String(t.sf);
+    if (els.bw.value === bw && els.sf.value === sf) return false;
+    els.bw.value = bw; els.sf.value = sf;
+    setStatus('Using SF' + sf + ' / ' + (+bw / 1000) + ' kHz from the trace at ' + t.time.toFixed(3) + ' s.', 'ok');
+    return true;
+  }
+
+  function selectPacket(index) {
+    const pk = state.packets[index];
+    if (!pk) return;
+    if (applyTraceAt(pk.start)) { findPackets(); return; }
+    state.packetStart = pk.start;
+    els.startTime.value = (pk.start / +els.fs.value).toFixed(6);
+    analyze(state.packetStart, pk.powerStart != null ? pk.powerStart : pk.start);
+    zoomToPacket();
+  }
+
+  function zoomToPacket() {
+    if (!state.analysis || !state.total) return;
+    const c = cfg();
+    let p;
+    try { p = DSP.params(c); } catch (e) { return; }
+    const context = Math.max(2 * p.N, Math.round(0.02 * c.fs));
+    const start = Math.max(0, state.packetStart - context);
+    const end = Math.min(state.total, state.packetStart + (state.analysis.count + 2) * p.N + context);
+    if (end - start < 8 * p.N) return;
+    state.viewStart = start;
+    state.viewEnd = end;
+    renderWaterfall();
+  }
+
+  function analyze(start, driftStart) {
+    if (!state.view || !state.total) return;
+    try {
+      const c = cfg(), p = DSP.params(c);
+      state.packetStart = start;
+      state.driftStart = driftStart != null ? driftStart : start;
+      state.analysis = DSP.analyzePacket(state.view, state.fmt, start, c, p, {
+        preamble: Math.max(0, +els.preamble.value),
+        anchor: Math.max(1, +els.anchor.value),
+        maxSymbols: 512
+      });
+      state.drift = DSP.analyzeDrift(state.view, state.fmt, state.driftStart, c, p, {
+        preamble: Math.max(0, +els.preamble.value),
+        maxSymbols: 512
+      });
+      renderDechirp();
+      renderDrift();
+      renderWaterfall();
+    } catch (e) {
+      state.analysis = null; state.drift = null;
+      renderDechirp(); renderDrift();
+      setStatus(e.message, 'err');
+    }
+  }
+
+  function renderDechirp() {
+    const { ctx, w, h } = setup(els.dechirp);
+    const m = { l: 62, r: 12, t: 12, b: 44 };
+    const pw = Math.max(20, w - m.l - m.r), ph = Math.max(20, h - m.t - m.b);
+    ctx.fillStyle = '#070a0e';
+    ctx.fillRect(m.l, m.t, pw, ph);
+    const a = state.analysis;
+    if (!a || !a.count) {
+      drawText(ctx, 'No packet selected', m.l + pw / 2, m.t + ph / 2, 'center');
+      return;
+    }
+    const rows = a.count, mBins = a.rows[0].length;
+    // Symbols shown: those inside the waterfall's time view when following it, else all.
+    let r0 = 0, r1 = rows;
+    if (els.dechirpFollow.checked && state.total) {
+      const n = a.symbolSamples || 1;
+      const lo = Math.floor((state.viewStart - state.packetStart) / n);
+      const hi = Math.ceil((state.viewEnd - state.packetStart) / n);
+      if (hi > 0 && lo < rows) { r0 = Math.max(0, lo); r1 = Math.min(rows, Math.max(r0 + 1, hi)); }
+    }
+    const nr = r1 - r0;
+    const bw = +els.bw.value;
+    const mode = els.dechirpView.value;
+    const full = mode === 'full';
+    const halfHz = full ? bw / 2 : Math.max(500, (+mode) * 1000);
+    const cols = full ? mBins : Math.max(160, Math.min(1400, Math.round(pw)));
+    const span = Math.max(5, +els.dbspan.value);
+    const rowMax = new Float64Array(rows);
+    let globalMax = 0;
+    for (let s = 0; s < rows; s++) {
+      const row = a.rows[s];
+      let mx = 0;
+      for (let k = 0; k < mBins; k++) if (row[k] > mx) mx = row[k];
+      rowMax[s] = mx > 0 ? mx : 1e-20;
+      if (mx > globalMax) globalMax = mx;
+    }
+    let lastPeak = Number.isFinite(a.peaks[a.anchorAt]) ? a.peaks[a.anchorAt] : 0;
+    for (let s = 0; s < r0; s++) if (a.valid[s]) lastPeak = a.peaks[s];
+    const img = ctx.createImageData(cols, nr);
+    const px = img.data;
+    for (let s = r0; s < r1; s++) {
+      const row = a.rows[s];
+      const valid = a.valid[s];
+      const peak = valid ? a.peaks[s] : lastPeak;
+      if (valid) lastPeak = a.peaks[s];
+      const rmax = valid ? rowMax[s] : (globalMax > 0 ? globalMax : 1e-20);
+      for (let x = 0; x < cols; x++) {
+        let v;
+        if (full) {
+          v = row[((x + cols / 2) % cols + cols) % cols];
+        } else {
+          const rel = (x / Math.max(1, cols - 1) - 0.5) * 2 * halfHz / a.binHz;
+          const pos = peak + rel;
+          const k0 = Math.floor(pos), f = pos - k0;
+          const i0 = ((k0 % mBins) + mBins) % mBins;
+          const i1 = (i0 + 1) % mBins;
+          v = row[i0] * (1 - f) + row[i1] * f;
+        }
+        const db = 20 * Math.log10(v / rmax + 1e-12);
+        const col = color((db + span) / span);
+        const o = 4 * ((s - r0) * cols + x);
+        px[o] = col[0]; px[o + 1] = col[1]; px[o + 2] = col[2]; px[o + 3] = 255;
+      }
+    }
+    const tmp = document.createElement('canvas');
+    tmp.width = cols; tmp.height = nr;
+    tmp.getContext('2d').putImageData(img, 0, 0);
+    ctx.imageSmoothingEnabled = nr > ph / 3; // few symbols: keep each row a crisp band
+    ctx.drawImage(tmp, m.l, m.t, pw, ph);
+
+    ctx.strokeStyle = '#2a3442';
+    ctx.strokeRect(m.l + 0.5, m.t + 0.5, pw - 1, ph - 1);
+
+    ctx.font = '11px ui-monospace, Consolas, monospace';
+    for (let i = 0; i <= 4; i++) {
+      const x = m.l + (i / 4) * pw;
+      const f = full ? (-bw / 2 + (i / 4) * bw) : (-halfHz + (i / 4) * 2 * halfHz);
+      const label = full ? (f / 1000).toFixed(1) : (f / 1000).toFixed(2);
+      drawText(ctx, label, x, m.t + ph + 14, i === 0 ? 'left' : (i === 4 ? 'right' : 'center'));
+      ctx.strokeStyle = '#1c2632';
+      ctx.beginPath(); ctx.moveTo(x, m.t); ctx.lineTo(x, m.t + ph); ctx.stroke();
+    }
+    drawText(ctx, full ? 'frequency offset (kHz)' : 'offset from per-symbol peak (kHz)', m.l + pw / 2, h - 8, 'center');
+    ctx.save();
+    ctx.translate(11, m.t + ph / 2);
+    ctx.rotate(-Math.PI / 2);
+    drawText(ctx, 'symbol', 0, 0, 'center');
+    ctx.restore();
+    const marks = [r0, r0 + Math.round(nr / 4), r0 + Math.round(nr / 2), r0 + Math.round(3 * nr / 4), r1];
+    marks.forEach(s => {
+      const y = m.t + ((s - r0) / nr) * ph;
+      drawText(ctx, String(s), m.l - 8, y, 'right');
+    });
+
+    const pre = Math.max(0, +els.preamble.value);
+    if (pre > r0 && pre < r1) {
+      const y = m.t + ((pre - r0) / nr) * ph;
+      ctx.strokeStyle = '#5bc8ff';
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath(); ctx.moveTo(m.l, y); ctx.lineTo(m.l + pw, y); ctx.stroke();
+      ctx.setLineDash([]);
+      drawText(ctx, 'preamble', m.l + 4, y + 8, 'left', '#5bc8ff');
+    }
+
+    if (full) {
+      ctx.strokeStyle = 'rgba(255,255,255,.85)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      let started = false;
+      for (let s = r0; s < r1; s++) {
+        if (!Number.isFinite(a.cfoBins[s])) { started = false; continue; }
+        const x = m.l + (((a.cfoBins[s] + cols / 2) % cols + cols) % cols) / cols * pw;
+        const y = m.t + ((s - r0 + 0.5) / nr) * ph;
+        if (!started) { ctx.moveTo(x, y); started = true; } else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+    } else {
+      ctx.strokeStyle = 'rgba(255,255,255,.55)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(m.l + pw / 2, m.t);
+      ctx.lineTo(m.l + pw / 2, m.t + ph);
+      ctx.stroke();
+    }
+  }
+
+  function renderDrift() {
+    const { ctx, w, h } = setup(els.drift);
+    const m = { l: 68, r: 14, t: 12, b: 44 };
+    const pw = Math.max(20, w - m.l - m.r), ph = Math.max(20, h - m.t - m.b);
+    ctx.fillStyle = '#070a0e';
+    ctx.fillRect(m.l, m.t, pw, ph);
+    const a = state.drift || state.analysis;
+    if (!a || !a.count) {
+      els.driftInfo.textContent = '';
+      drawText(ctx, 'No packet selected', m.l + pw / 2, m.t + ph / 2, 'center');
+      return;
+    }
+    const pre = Math.max(0, +els.preamble.value);
+    const points = [];
+    for (let s = 0; s < a.count; s++) {
+      if (Number.isFinite(a.cfoHz[s])) {
+        points.push({ s, t: (s + 0.5) * a.symbolSeconds, y: a.cfoHz[s],
+                      uncertain: !!(a.uncertain && a.uncertain[s]) });
+      }
+    }
+    if (!points.length) {
+      els.driftInfo.textContent = '';
+      drawText(ctx, 'No usable symbols', m.l + pw / 2, m.t + ph / 2, 'center');
+      return;
+    }
+    const ana = state.analysis;
+    const carrier = ana && ana.timing && Number.isFinite(ana.timing.carrierHz) ? ana.timing.carrierHz : 0;
+    let lo = Math.min(0, carrier), hi = Math.max(0, carrier);
+    points.forEach(q => { lo = Math.min(lo, q.y); hi = Math.max(hi, q.y); });
+    if (hi - lo < 5) { hi += 2.5; lo -= 2.5; }
+    const pad = Math.max(2, (hi - lo) * 0.1);
+    lo -= pad; hi += pad;
+    const xMax = Math.max(...points.map(q => q.t));
+    const X = t => m.l + (t / xMax) * pw;
+    const Y = v => m.t + (1 - (v - lo) / (hi - lo)) * ph;
+
+    ctx.font = '11px ui-monospace, Consolas, monospace';
+    for (let i = 0; i <= 4; i++) {
+      const v = lo + (i / 4) * (hi - lo);
+      const y = Y(v);
+      drawText(ctx, v.toFixed(0), m.l - 8, y, 'right');
+      ctx.strokeStyle = '#1c2632';
+      ctx.beginPath(); ctx.moveTo(m.l, y); ctx.lineTo(m.l + pw, y); ctx.stroke();
+    }
+    ctx.strokeStyle = '#334255';
+    ctx.beginPath(); ctx.moveTo(m.l, Y(0)); ctx.lineTo(m.l + pw, Y(0)); ctx.stroke();
+    for (let i = 0; i <= 4; i++) {
+      const t = (i / 4) * xMax;
+      const x = X(t);
+      drawText(ctx, (t * 1000).toFixed(0), x, m.t + ph + 14, i === 0 ? 'left' : (i === 4 ? 'right' : 'center'));
+      ctx.strokeStyle = '#1c2632';
+      ctx.beginPath(); ctx.moveTo(x, m.t); ctx.lineTo(x, m.t + ph); ctx.stroke();
+    }
+    drawText(ctx, 'time from packet start (ms)', m.l + pw / 2, h - 8, 'center');
+    ctx.save();
+    ctx.translate(12, m.t + ph / 2);
+    ctx.rotate(-Math.PI / 2);
+    drawText(ctx, 'Hz', 0, 0, 'center');
+    ctx.restore();
+    if (pre > 0) {
+      const x = X(pre * a.symbolSeconds);
+      if (x <= m.l + pw) {
+        ctx.strokeStyle = 'rgba(91,200,255,.5)';
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath(); ctx.moveTo(x, m.t); ctx.lineTo(x, m.t + ph); ctx.stroke();
+        ctx.setLineDash([]);
+      }
+    }
+
+    // The carrier offset from the preamble/SFD separation is a steady line;
+    // the per-symbol points still include timing slip.
+    ctx.strokeStyle = 'rgba(110,231,168,.85)';
+    ctx.setLineDash([6, 4]);
+    ctx.beginPath(); ctx.moveTo(m.l, Y(carrier)); ctx.lineTo(m.l + pw, Y(carrier)); ctx.stroke();
+    ctx.setLineDash([]);
+    drawText(ctx, 'carrier ' + carrier.toFixed(0) + ' Hz', m.l + 6, Y(carrier) - 8, 'left', '#6ee7a8');
+
+    ctx.strokeStyle = 'rgba(255,255,255,.35)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    let started = false;
+    points.forEach(q => {
+      if (!started) { ctx.moveTo(X(q.t), Y(q.y)); started = true; } else ctx.lineTo(X(q.t), Y(q.y));
+    });
+    ctx.stroke();
+    points.forEach(q => {
+      const x = X(q.t), y = Y(q.y);
+      if (q.uncertain) {
+        ctx.strokeStyle = '#ffb454';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath(); ctx.arc(x, y, 3, 0, 2 * Math.PI); ctx.stroke();
+      } else {
+        ctx.fillStyle = q.s < pre ? '#5bc8ff' : '#ffb454';
+        ctx.beginPath(); ctx.arc(x, y, 3, 0, 2 * Math.PI); ctx.fill();
+      }
+    });
+
+    const first = points[0].y, last = points[points.length - 1].y;
+    const t = a.timing || {};
+    const sign = v => (v >= 0 ? '+' : '');
+    const ppm = Number.isFinite(t.ppm) ? t.ppm : 0;
+    const slip = Number.isFinite(t.slipPerSymbolUs) ? t.slipPerSymbolUs : 0;
+    const total = Number.isFinite(t.totalUs) ? t.totalUs : 0;
+    const f0 = Number.isFinite(t.fracStart) ? t.fracStart : 0;
+    const f1 = Number.isFinite(t.fracEnd) ? t.fracEnd : 0;
+    const tau = ana && ana.timing && Number.isFinite(ana.timing.tauSamples) ? ana.timing.tauSamples : null;
+    els.driftInfo.innerHTML =
+      '<span class="swatch" style="background:#5bc8ff"></span>preamble &nbsp; ' +
+      '<span class="swatch" style="background:#ffb454"></span>payload &nbsp; ' +
+      '<span class="swatch" style="border:1px solid #ffb454;background:transparent"></span>uncertain. ' +
+      'Carrier offset <b>' + sign(carrier) + carrier.toFixed(0) +
+      ' Hz</b> (preamble up-chirps against SFD down-chirps). ' +
+      'Timing <b>' + sign(ppm) + ppm.toFixed(2) + ' ppm</b> = ' +
+      sign(slip) + slip.toFixed(3) + ' µs/symbol, ' + sign(total) + total.toFixed(1) +
+      ' µs over the fitted symbols. Dechirp peak slope <b>' + sign(a.slopeHzPerS) +
+      a.slopeHzPerS.toFixed(1) + ' Hz/s</b>; start <b>' + first.toFixed(0) + ' Hz</b>, end <b>' +
+      last.toFixed(0) + ' Hz</b>, change <b>' + sign(last - first) + (last - first).toFixed(0) + ' Hz</b>. ' +
+      (tau === null ? 'No SFD down-chirp pair found, so timing and carrier are not separated. ' :
+        'SFD timing offset <b>' + sign(tau) + tau.toFixed(2) + ' samples</b>. ') +
+      'Peak fraction <b>' + f0.toFixed(2) + ' → ' + f1.toFixed(2) + '</b> (1 bin = ' +
+      a.binHz.toFixed(1) + ' Hz; the absolute payload offset keeps a ±1-bin ambiguity). ' +
+      'Hollow points lie within 0.1 bin of ±0.5 and are left out of the fit. ' +
+      'A moving carrier also appears as timing in this panel; it cannot separate the two without a known carrier.';
+  }
+
+  function setPacketStartFromInput() {
+    const fs = +els.fs.value;
+    const t = +els.startTime.value;
+    if (!Number.isFinite(t)) return;
+    const start = Math.max(0, Math.min(state.total - 1, Math.round(t * fs)));
+    analyze(start);
+  }
+
+  /* Synthetic demo generated in the page: 16 preamble up-chirps, two SFD
+     down-chirps and random payload chirps, with a known carrier offset and
+     clock error (+3 kHz and +4 ppm). */
+  function loadDemo() {
+    try {
+      const fs = 250000, bw = 250000, sf = 11, M = 1 << sf;
+      const N = Math.round(M * fs / bw);
+      const pre = 16, payload = 40, cfo = 3000, ppm = 4, noise = 0.02, amp = 20000;
+      const nSym = pre + 2 + payload;
+      const total = nSym * N + Math.round(N / 4);
+      const iq = new Int16Array(2 * total);
+      let seed = 12345;
+      const rnd = () => {
+        seed |= 0; seed = seed + 0x6D2B79F5 | 0;
+        let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
+        t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+        return ((t ^ t >>> 14) >>> 0) / 4294967296;
+      };
+      const gauss = () => {
+        let u = 0, v = 0;
+        while (!u) u = rnd();
+        while (!v) v = rnd();
+        return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+      };
+      const rate = bw / (N / fs);
+      let idx = 0;
+      for (let j = 0; j < nSym; j++) {
+        if (j === pre + 2) idx += Math.round(N / 4);
+        const down = j >= pre && j < pre + 2;
+        const data = j < pre ? 0 : (j < pre + 2 ? 0 : Math.floor(rnd() * M));
+        for (let k = 0; k < N; k++, idx++) {
+          const tg = idx / fs, tau = ppm * 1e-6 * tg, u = k / fs - tau;
+          const f0 = down ? bw / 2 : (-bw / 2 + data * bw / M);
+          const slope = down ? -rate : rate;
+          const ph = 2 * Math.PI * (f0 * u + 0.5 * slope * u * u + cfo * tg);
+          iq[2 * idx] = Math.round((Math.cos(ph) + gauss() * noise) * amp);
+          iq[2 * idx + 1] = Math.round((Math.sin(ph) + gauss() * noise) * amp);
+        }
+      }
+      state.fileName = 'synthetic demo';
+      state.buffer = null;
+      state.view = iq;
+      state.fmt = 'iq16';
+      state.total = Math.floor(iq.length / 2);
+      state.centerHz = 0;
+      state.meta = null; state.drops = []; state.segments = [];
+      els.fmt.value = 'iq16'; els.fs.value = '250000'; els.bw.value = '250000';
+      els.sf.value = '11'; els.preamble.value = '16'; els.anchor.value = '8';
+      els.startTime.value = '0.000';
+      state.traces = []; state.packets = []; renderTraces();
+      updateInfo();
+      fitView();
+      state.packetStart = 0; state.driftStart = 0;
+      analyze(0, 0);
+      setStatus('Synthetic demo: carrier +3 kHz and clock +4 ppm. The offset panel should show about +3 kHz and a small positive timing slope.', 'ok');
+    } catch (e) {
+      setStatus('Demo failed: ' + e.message, 'err');
+    }
+  }
+
+  function init() {
+    els.file.addEventListener('change', e => { if (e.target.files[0]) loadFile(e.target.files[0]); });
+    els.demo.addEventListener('click', loadDemo);
+    els.drop.addEventListener('click', e => { if (e.target === els.drop) els.file.click(); });
+    ['dragenter', 'dragover'].forEach(ev => els.drop.addEventListener(ev, e => {
+      e.preventDefault(); els.drop.classList.add('hot');
+    }));
+    ['dragleave', 'drop'].forEach(ev => els.drop.addEventListener(ev, e => {
+      e.preventDefault(); els.drop.classList.remove('hot');
+    }));
+    els.drop.addEventListener('drop', async e => {
+      const files = Array.from((e.dataTransfer && e.dataTransfer.files) || []);
+      const metaF = files.find(f => /\.sigmf-meta$/i.test(f.name));
+      const dataF = files.find(f => /\.sigmf-data$/i.test(f.name));
+      if (metaF && dataF && window.IQReaders) {
+        try {
+          const meta = JSON.parse(await metaF.text());
+          const data = await dataF.arrayBuffer();
+          applyParsed(IQReaders.parseSigmf(meta, data), dataF.name);
+          fitView(); state.traces = [];
+          try { state.traces = DSP.searchTraces(state.view, state.fmt, +els.fs.value, 60); } catch (e2) { state.traces = []; }
+          renderTraces(); findPackets();
+        } catch (err) { setStatus('Could not read SigMF pair: ' + err.message, 'err'); }
+      } else if (files[0]) loadFile(files[0]);
+    });
+
+    els.fmt.addEventListener('change', () => { rebuildView(); findPackets(); });
+    ['fs', 'sf', 'bw'].forEach(id => els[id].addEventListener('change', () => {
+      updateInfo(); rebuildView(); findPackets();
+    }));
+    els.detect.addEventListener('click', findPackets);
+    els.search.addEventListener('click', runSearch);
+    els.packets.addEventListener('change', () => {
+      if (els.packets.value !== '') selectPacket(+els.packets.value);
+    });
+    els.useStart.addEventListener('click', setPacketStartFromInput);
+    els.zoomPacket.addEventListener('click', zoomToPacket);
+    ['preamble', 'anchor'].forEach(id => els[id].addEventListener('change', () => {
+      if (state.analysis) analyze(state.packetStart);
+    }));
+    els.fft.addEventListener('change', renderWaterfall);
+    els.dbspan.addEventListener('change', () => { renderWaterfall(); renderDechirp(); });
+    els.dechirpView.addEventListener('change', renderDechirp);
+
+    els.fit.addEventListener('click', fitView);
+    els.zoomIn.addEventListener('click', () => zoomAt(0.5, 1 / 1.6));
+    els.zoomOut.addEventListener('click', () => zoomAt(0.5, 1.6));
+
+    function zoomAt(frac, factor) {
+      if (!state.total) return;
+      const span = state.viewEnd - state.viewStart;
+      let newSpan = Math.max(32, Math.min(state.total, span * factor));
+      const anchor = state.viewStart + frac * span;
+      let start = anchor - frac * newSpan;
+      start = Math.max(0, Math.min(state.total - newSpan, start));
+      state.viewStart = start;
+      state.viewEnd = start + newSpan;
+      scheduleWaterfall();
+    }
+
+    els.waterfall.addEventListener('wheel', e => {
+      e.preventDefault();
+      const rect = els.waterfall.getBoundingClientRect();
+      const f = Math.max(0, Math.min(1, (e.clientX - rect.left - 62) / (rect.width - 74)));
+      zoomAt(f, e.deltaY > 0 ? 1.25 : 0.8);
+    }, { passive: false });
+
+    els.waterfall.addEventListener('pointerdown', e => {
+      els.waterfall.setPointerCapture(e.pointerId);
+      state.drag = { x: e.clientX, start: state.viewStart, end: state.viewEnd };
+      els.waterfall.classList.add('dragging');
+    });
+    els.waterfall.addEventListener('pointermove', e => {
+      if (!state.drag) return;
+      const rect = els.waterfall.getBoundingClientRect();
+      const span = state.drag.end - state.drag.start;
+      const dx = e.clientX - state.drag.x;
+      let start = state.drag.start - dx / Math.max(50, rect.width - 74) * span;
+      start = Math.max(0, Math.min(state.total - span, start));
+      state.viewStart = start;
+      state.viewEnd = start + span;
+      scheduleWaterfall();
+    });
+    els.dechirpFollow.addEventListener('change', renderDechirp);
+    els.dechirp.addEventListener('wheel', e => {
+      if (!state.analysis) return;
+      e.preventDefault();
+      if (!els.dechirpFollow.checked) { els.dechirpFollow.checked = true; }
+      const rect = els.dechirp.getBoundingClientRect();
+      const f = Math.max(0, Math.min(1, (e.clientY - rect.top - 12) / Math.max(50, rect.height - 56)));
+      zoomAt(f, e.deltaY > 0 ? 1.25 : 0.8); // rows map to time, so the waterfall zooms with it
+    }, { passive: false });
+    els.dechirp.addEventListener('pointerdown', e => {
+      if (!state.analysis) return;
+      els.dechirp.setPointerCapture(e.pointerId);
+      state.dDrag = { y: e.clientY, start: state.viewStart, end: state.viewEnd };
+    });
+    els.dechirp.addEventListener('pointermove', e => {
+      if (!state.dDrag) return;
+      const rect = els.dechirp.getBoundingClientRect();
+      const span = state.dDrag.end - state.dDrag.start;
+      let start = state.dDrag.start - (e.clientY - state.dDrag.y) / Math.max(50, rect.height - 56) * span;
+      start = Math.max(0, Math.min(state.total - span, start));
+      state.viewStart = start; state.viewEnd = start + span;
+      if (!els.dechirpFollow.checked) els.dechirpFollow.checked = true;
+      scheduleWaterfall();
+    });
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => els.dechirp.addEventListener(ev, () => { state.dDrag = null; }));
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => els.waterfall.addEventListener(ev, () => {
+      state.drag = null;
+      els.waterfall.classList.remove('dragging');
+    }));
+
+    window.addEventListener('resize', () => {
+      if (state.analysis) renderDechirp();
+      renderDrift();
+      renderWaterfall();
+    });
+
+    renderWaterfall();
+    renderDechirp();
+    renderDrift();
+  }
+
+  init();
+})();
+</script>
+
+<script>
+(function () {
+  var toggleThemeButton = document.getElementById('toggle-theme-btn');
+  var attributionBlock = document.getElementById('attribution-block');
+  var toggleLicenseButton = document.getElementById('toggle-license-btn');
+  var THEME_STORAGE_KEY = 'nomdetom-theme-mode';
+  var autoThemeMediaQuery = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+  var themeMode = 'auto';
+  function capitalizeWord(value) { return value.charAt(0).toUpperCase() + value.slice(1); }
+  function getStoredThemeMode() {
+    var stored = localStorage.getItem(THEME_STORAGE_KEY);
+    return (stored === 'light' || stored === 'dark' || stored === 'auto') ? stored : 'auto';
+  }
+  function getResolvedTheme(mode) {
+    if (mode === 'auto') return autoThemeMediaQuery && autoThemeMediaQuery.matches ? 'dark' : 'light';
+    return mode === 'dark' ? 'dark' : 'light';
+  }
+  function getNextThemeMode(mode) {
+    if (mode === 'light') return 'dark';
+    if (mode === 'dark') return 'auto';
+    return 'light';
+  }
+  function updateThemeButton(mode) {
+    toggleThemeButton.textContent = 'Theme: ' + capitalizeWord(mode);
+    toggleThemeButton.setAttribute('aria-label', 'Theme mode ' + mode + '. Activate to switch mode.');
+  }
+  function applyThemeMode(mode, shouldPersist) {
+    themeMode = (mode === 'light' || mode === 'dark' || mode === 'auto') ? mode : 'auto';
+    var resolved = getResolvedTheme(themeMode);
+    document.documentElement.setAttribute('data-theme', resolved);
+    toggleThemeButton.setAttribute('aria-pressed', themeMode === 'dark' ? 'true' : 'false');
+    updateThemeButton(themeMode);
+    if (shouldPersist) localStorage.setItem(THEME_STORAGE_KEY, themeMode);
+  }
+  toggleThemeButton.addEventListener('click', function () { applyThemeMode(getNextThemeMode(themeMode), true); });
+  if (autoThemeMediaQuery) {
+    if (autoThemeMediaQuery.addEventListener) {
+      autoThemeMediaQuery.addEventListener('change', function () { if (themeMode === 'auto') applyThemeMode('auto', false); });
+    } else if (autoThemeMediaQuery.addListener) {
+      autoThemeMediaQuery.addListener(function () { if (themeMode === 'auto') applyThemeMode('auto', false); });
+    }
+  }
+  toggleLicenseButton.addEventListener('click', function () {
+    var isHidden = attributionBlock.hasAttribute('hidden');
+    if (isHidden) {
+      attributionBlock.removeAttribute('hidden');
+      toggleLicenseButton.textContent = 'Hide license';
+      toggleLicenseButton.setAttribute('aria-expanded', 'true');
+    } else {
+      attributionBlock.setAttribute('hidden', 'hidden');
+      toggleLicenseButton.textContent = 'Show license';
+      toggleLicenseButton.setAttribute('aria-expanded', 'false');
+    }
+  });
+  applyThemeMode(getStoredThemeMode(), false);
+})();
+</script>
+</body>
+</html>
