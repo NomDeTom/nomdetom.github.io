@@ -284,6 +284,10 @@
 
   <section class="panel">
     <div class="head"><h2>Dechirp peak offset (carrier + timing)</h2><div class="hint">points are the dechirped peak offset per symbol; the dashed line is the carrier offset from the preamble/SFD separation</div></div>
+    <div class="row" style="margin-top:0;margin-bottom:8px">
+      <label class="inline"><input type="checkbox" id="commonCrystal"> Assume a common crystal</label>
+      <span class="hint">predict the timing ramp from the measured carrier offset and show the residual carrier drift</span>
+    </div>
     <canvas id="drift"></canvas>
     <div id="driftInfo" class="info"></div>
   </section>
@@ -713,6 +717,46 @@ const DSP = (function () {
     return kept.slice(0, maxPackets || 20);
   }
 
+  /* Refine packet candidates to preamble+SFD locks. Each candidate is tried
+     at the nearest symbol offsets; starts that do not lock an SFD are dropped.
+     Duplicates within one packet length are merged and the result is ordered
+     by time. */
+  function refinePackets(view, fmt, cfg, p, candidates, maxPackets, preamble) {
+    const total = Math.floor(view.length / 2);
+    const offsets = [0, -p.N / 4, p.N / 4, -p.N / 2, p.N / 2, -p.N, p.N];
+    const kept = [];
+    for (const c of candidates) {
+      const ccfg = c.sf ? { fs: cfg.fs, bw: c.bw || cfg.bw, sf: c.sf } : cfg;
+      const cp = params(ccfg);
+      let best = null;
+      for (const off of offsets) {
+        const st = Math.max(0, Math.round(c.start + off));
+        if (st + cp.N * 4 >= total) continue;
+        const a = analyzePacket(view, fmt, st, ccfg, cp, {
+          preamble: preamble || 8, anchor: 8, maxSymbols: 32, pad: 8
+        });
+        if (a.sfdStart === null) continue;
+        const prom = Math.max(...a.prominence.filter(Number.isFinite));
+        const score = prom + (c.strength || 0) * 0.1 + (c.trace ? 100 : 0);
+        if (!best || score > best.score) {
+          best = { start: st, time: st / cfg.fs, sf: ccfg.sf, bw: ccfg.bw,
+                   strength: c.strength || 0, prom, score };
+        }
+      }
+      if (best) kept.push(best);
+    }
+    kept.sort((a, b) => a.start - b.start);
+    const mergeSamples = Math.max(p.N * 16, Math.round(cfg.fs * 0.25));
+    const merged = [];
+    for (const k of kept) {
+      const last = merged[merged.length - 1];
+      if (last && k.start - last.start < mergeSamples) {
+        if (k.score > last.score) merged[merged.length - 1] = k;
+      } else merged.push(k);
+    }
+    return merged.slice(0, maxPackets || 20);
+  }
+
   function fitSlope(xs, ys) {
     const n = xs.length;
     if (n < 2) return 0;
@@ -1005,6 +1049,24 @@ const DSP = (function () {
         fracEnd: ((cfoHz[lastUsable] / p.binHz) % 1 + 1) % 1,
         uncertainCount: uncertain.filter(Boolean).length
       }
+    };
+  }
+
+  /* Predict the timing ramp from the measured carrier offset under the
+     common-crystal assumption. The dechirp peak slope sign is opposite to the
+     carrier-offset sign, so the predicted timing ppm is -carrier ppm. */
+  function crystalResidual(carrierHz, centreHz, timingPpm, slopeHzPerS, symbolSeconds, bw, duration) {
+    if (!centreHz || !symbolSeconds) return null;
+    const mu = bw / symbolSeconds;
+    const carrierPpm = carrierHz / centreHz * 1e6;
+    const predictedTimingPpm = -carrierPpm;
+    const predictedSlope = mu * carrierPpm / 1e6;
+    const residualSlope = slopeHzPerS - predictedSlope;
+    return {
+      carrierPpm, predictedTimingPpm, predictedSlope, residualSlope,
+      residualPpm: -residualSlope / mu * 1e6,
+      residualHzPerSymbol: residualSlope * symbolSeconds,
+      residualHz: residualSlope * duration
     };
   }
 
@@ -1386,7 +1448,7 @@ const DSP = (function () {
     return out;
   }
 
-  return { fft, params, makeChirp, dechirpSymbol, detectPackets, analyzePacket, analyzeDrift, driftRefusal, powerRegionStarts, fitSlopeRobust,
+  return { fft, params, makeChirp, dechirpSymbol, detectPackets, refinePackets, analyzePacket, analyzeDrift, driftRefusal, crystalResidual, powerRegionStarts, fitSlopeRobust,
            waterfallData, fitSlope, niceAxis, scaleFor, searchTraces, searchTracesAsync, traceBand, traceSf, bwFromSlope };
 })();
 // END DSP
@@ -1398,7 +1460,7 @@ const DSP = (function () {
    'detect', 'demo', 'search', 'packets', 'startTime', 'useStart', 'zoomPacket', 'info', 'status',
    'hintWarn', 'traceTable', 'traceRows',
    'waterfall', 'zoomIn', 'zoomOut', 'fit', 'viewLabel',
-   'dechirp', 'dechirpView', 'drift', 'driftInfo'].forEach(id => { els[id] = document.getElementById(id); });
+   'dechirp', 'dechirpView', 'drift', 'driftInfo', 'commonCrystal'].forEach(id => { els[id] = document.getElementById(id); });
 
   const state = {
     buffer: null, view: null, fmt: 'iq8', total: 0,
@@ -1779,7 +1841,15 @@ const DSP = (function () {
     if (!state.view || !state.total) return;
     try {
       const c = cfg(), p = DSP.params(c);
-      state.packets = DSP.detectPackets(state.view, state.fmt, c, p, 20);
+      const candidates = [];
+      for (const t of (state.traces || [])) {
+        if (t.sf != null) candidates.push({ start: t.start, strength: t.strength, sf: t.sf, bw: t.bw, trace: true });
+      }
+      for (const d of DSP.detectPackets(state.view, state.fmt, c, p, 20)) {
+        candidates.push({ start: d.start, strength: d.strength });
+      }
+      state.packets = DSP.refinePackets(state.view, state.fmt, c, p, candidates, 20,
+        Math.max(0, +els.preamble.value));
       els.packets.innerHTML = '<option value="">—</option>';
       state.packets.forEach((pk, i) => {
         const o = document.createElement('option');
@@ -1919,16 +1989,26 @@ const DSP = (function () {
     if (!state.view || !state.total) return;
     try {
       const c = cfg(), p = DSP.params(c);
-      state.packetStart = start;
-      state.driftStart = driftStart != null ? driftStart : start;
-      state.analysis = DSP.analyzePacket(state.view, state.fmt, start, c, p, {
-        preamble: Math.max(0, +els.preamble.value),
-        anchor: Math.max(1, +els.anchor.value),
-        maxSymbols: 512
-      });
-      state.drift = DSP.analyzeDrift(state.view, state.fmt, state.driftStart, c, p, {
-        preamble: Math.max(0, +els.preamble.value),
-        maxSymbols: 512
+      const pre = Math.max(0, +els.preamble.value);
+      const opts = { preamble: pre, anchor: Math.max(1, +els.anchor.value), maxSymbols: 512 };
+      let st = start, ds = driftStart != null ? driftStart : start;
+      let a = DSP.analyzePacket(state.view, state.fmt, st, c, p, opts);
+      if (a.sfdStart === null && state.traces && state.traces.length) {
+        const near = state.traces
+          .filter(t => t.sf != null)
+          .map(t => ({ t, d: Math.abs(t.start - st) }))
+          .sort((x, y) => x.d - y.d)[0];
+        if (near && near.t.start !== st && near.d < Math.max(p.N * 16, c.fs * 0.5)) {
+          st = near.t.start; ds = st;
+          a = DSP.analyzePacket(state.view, state.fmt, st, c, p, opts);
+          els.startTime.value = (st / c.fs).toFixed(6);
+        }
+      }
+      state.packetStart = st;
+      state.driftStart = ds;
+      state.analysis = a;
+      state.drift = DSP.analyzeDrift(state.view, state.fmt, ds, c, p, {
+        preamble: pre, maxSymbols: 512
       });
       renderDechirp();
       renderDrift(true);
@@ -2077,10 +2157,18 @@ const DSP = (function () {
     const refusal = DSP.driftRefusal(ana, pre);
     state.driftRefusal = refusal;
     if (refusal) {
-      els.driftInfo.innerHTML = '<b>No drift fit.</b> ' + refusal +
+      let hint = '';
+      if (state.traces && state.traces.length) {
+        const near = state.traces
+          .filter(t => t.sf != null)
+          .map(t => ({ t, d: Math.abs(t.start - (ana ? ana.start : 0)) }))
+          .sort((x, y) => x.d - y.d)[0];
+        if (near) hint = ' Search traces has a row at ' + near.t.time.toFixed(3) + ' s.';
+      }
+      els.driftInfo.innerHTML = '<b>No drift fit.</b> ' + refusal + hint +
         ' Choose a clean packet or set the start manually.';
       drawText(ctx, 'No drift fit', m.l + pw / 2, m.t + ph / 2, 'center');
-      if (reportStatus) setStatus('No drift fit: ' + refusal, 'err');
+      if (reportStatus) setStatus('No drift fit: ' + refusal + hint, 'err');
       return;
     }
     const a = state.drift || state.analysis;
@@ -2089,13 +2177,18 @@ const DSP = (function () {
       drawText(ctx, 'No packet selected', m.l + pw / 2, m.t + ph / 2, 'center');
       return;
     }
-    const bound = Math.max(1, (+els.fs.value) / 2);
+    const fsVal = +els.fs.value;
+    const mu = (+els.bw.value) / (a.symbolSeconds || 1);
+    const tau = ana && ana.timing && Number.isFinite(ana.timing.tauSamples) ? ana.timing.tauSamples : null;
+    const timingShift = tau === null ? 0 : mu * tau / fsVal;
+    const bound = Math.max(1, fsVal / 2);
     const points = [];
     let outOfBound = 0;
     for (let s = 0; s < a.count; s++) {
       if (Number.isFinite(a.cfoHz[s])) {
-        if (Math.abs(a.cfoHz[s]) > bound) { outOfBound++; continue; }
-        points.push({ s, t: (s + 0.5) * a.symbolSeconds, y: a.cfoHz[s],
+        const y = a.cfoHz[s] + timingShift;
+        if (Math.abs(y) > bound) { outOfBound++; continue; }
+        points.push({ s, t: (s + 0.5) * a.symbolSeconds, y,
                       uncertain: !!(a.uncertain && a.uncertain[s]) });
       }
     }
@@ -2184,25 +2277,40 @@ const DSP = (function () {
     const total = Number.isFinite(t.totalUs) ? t.totalUs : 0;
     const f0 = Number.isFinite(t.fracStart) ? t.fracStart : 0;
     const f1 = Number.isFinite(t.fracEnd) ? t.fracEnd : 0;
-    const tau = ana && ana.timing && Number.isFinite(ana.timing.tauSamples) ? ana.timing.tauSamples : null;
+    const duration = points.length > 1 ? points[points.length - 1].t - points[0].t : 0;
+    const common = !!(els.commonCrystal && els.commonCrystal.checked);
+    const res = common ? DSP.crystalResidual(carrierRaw, state.centerHz, ppm, a.slopeHzPerS, a.symbolSeconds, +els.bw.value, duration) : null;
     els.driftInfo.innerHTML =
       '<span class="swatch" style="background:#5bc8ff"></span>preamble &nbsp; ' +
       '<span class="swatch" style="background:#ffb454"></span>payload &nbsp; ' +
       '<span class="swatch" style="border:1px solid #ffb454;background:transparent"></span>uncertain. ' +
       'Carrier offset <b>' + sign(carrier) + carrier.toFixed(0) +
       ' Hz</b> (preamble up-chirps against SFD down-chirps). ' +
-      'Timing <b>' + sign(ppm) + ppm.toFixed(2) + ' ppm</b> = ' +
+      'Timing-equivalent <b>' + sign(ppm) + ppm.toFixed(2) + ' ppm</b> = ' +
       sign(slip) + slip.toFixed(3) + ' µs/symbol, ' + sign(total) + total.toFixed(1) +
-      ' µs over the fitted symbols. Dechirp peak slope <b>' + sign(a.slopeHzPerS) +
-      a.slopeHzPerS.toFixed(1) + ' Hz/s</b>; start <b>' + first.toFixed(0) + ' Hz</b>, end <b>' +
+      ' µs over the fitted symbols. This is the dechirp peak slope <b>' + sign(a.slopeHzPerS) +
+      a.slopeHzPerS.toFixed(1) + ' Hz/s</b> divided by the chirp rate <b>' +
+      (mu / 1e6).toFixed(2) + ' MHz/s</b>, not an independent measurement. ' +
+      'Aligned points: start <b>' + first.toFixed(0) + ' Hz</b>, end <b>' +
       last.toFixed(0) + ' Hz</b>, change <b>' + sign(last - first) + (last - first).toFixed(0) + ' Hz</b>. ' +
       (tau === null ? 'No SFD down-chirp pair found, so timing and carrier are not separated. ' :
-        'SFD timing offset <b>' + sign(tau) + tau.toFixed(2) + ' samples</b>. ') +
+        'SFD timing offset <b>' + sign(tau) + tau.toFixed(2) + ' samples</b>, removed from the points (' +
+        sign(timingShift) + (timingShift / 1000).toFixed(1) + ' kHz). ') +
       'Peak fraction <b>' + f0.toFixed(2) + ' → ' + f1.toFixed(2) + '</b> (1 bin = ' +
       a.binHz.toFixed(1) + ' Hz; the absolute payload offset keeps a ±1-bin ambiguity). ' +
       'Hollow points lie within 0.1 bin of ±0.5 and are left out of the fit. ' +
       (outOfBound ? outOfBound + ' point(s) outside ±' + (bound / 1000).toFixed(0) + ' kHz were omitted. ' : '') +
-      'A moving carrier also appears as timing in this panel; it cannot separate the two without a known carrier.';
+      (common ? (res ?
+        '<br><b>Assume a common crystal:</b> carrier ' + sign(res.carrierPpm) + res.carrierPpm.toFixed(2) +
+        ' ppm predicts timing ' + sign(res.predictedTimingPpm) + res.predictedTimingPpm.toFixed(2) +
+        ' ppm; measured ' + sign(ppm) + ppm.toFixed(2) + ' ppm, residual ' +
+        sign(res.residualPpm) + res.residualPpm.toFixed(2) +
+        ' ppm. The Lyra instrument term is about 1-2 ppm. Residual carrier drift ' +
+        sign(res.residualSlope) + res.residualSlope.toFixed(1) + ' Hz/s = ' +
+        sign(res.residualHzPerSymbol) + res.residualHzPerSymbol.toFixed(4) + ' Hz/symbol = ' +
+        sign(res.residualHz) + res.residualHz.toFixed(1) + ' Hz over the packet.' :
+        '<br>Assume a common crystal needs a centre frequency in the Centre frequency field.') :
+        '<br>Tick Assume a common crystal to predict the timing ramp from the carrier offset and show the residual carrier drift.');
   }
 
   function setPacketStartFromInput() {
@@ -2220,7 +2328,7 @@ const DSP = (function () {
     try {
       const fs = 250000, bw = 250000, sf = 11, M = 1 << sf;
       const N = Math.round(M * fs / bw);
-      const pre = 16, payload = 40, cfo = 3000, ppm = 4, noise = 0.02, amp = 20000;
+      const pre = 16, payload = 40, cfo = -3478, ppm = 4, noise = 0.02, amp = 20000;
       const nSym = pre + 2 + payload;
       const total = nSym * N + Math.round(N / 4);
       const iq = new Int16Array(2 * total);
@@ -2257,9 +2365,9 @@ const DSP = (function () {
       state.view = iq;
       state.fmt = 'iq16';
       state.total = Math.floor(iq.length / 2);
-      state.centerHz = 0;
+      state.centerHz = 869525000;
       state.nameBw = null;
-      els.centre.value = '0';
+      els.centre.value = '869525000';
       state.meta = null; state.drops = []; state.segments = [];
       els.fmt.value = 'iq16'; els.fs.value = '250000'; els.bw.value = '250000';
       els.sf.value = '11'; els.preamble.value = '16'; els.anchor.value = '8';
@@ -2269,7 +2377,7 @@ const DSP = (function () {
       fitView();
       state.packetStart = 0; state.driftStart = 0;
       analyze(0, 0);
-      setStatus('Synthetic demo: carrier +3 kHz and clock +4 ppm. The offset panel should show about +3 kHz and a small positive timing slope.', 'ok');
+      setStatus('Synthetic demo: carrier -3.48 kHz (4 ppm) and clock +4 ppm. Tick Assume a common crystal: the predicted timing matches and the residual carrier drift is near zero.', 'ok');
     } catch (e) {
       setStatus('Demo failed: ' + e.message, 'err');
     }
@@ -2311,6 +2419,7 @@ const DSP = (function () {
     els.centre.addEventListener('change', () => {
       state.centerHz = +els.centre.value || 0; renderTraces(); updateInfo();
     });
+    els.commonCrystal.addEventListener('change', () => renderDrift(true));
     els.detect.addEventListener('click', findPackets);
     els.search.addEventListener('click', runSearch);
     els.packets.addEventListener('change', () => {

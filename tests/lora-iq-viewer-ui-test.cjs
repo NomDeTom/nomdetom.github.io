@@ -192,23 +192,48 @@ async function searchRows(page) {
     console.log('ok Search traces reads the weak rxrep burst at 250 kHz from the name');
   }
 
-  // A detected start with no SFD must not produce a drift fit.
+  // Find packets must land on the clean 6.22 s packet, and the drift panel
+  // must align it to the carrier and show the common-crystal residual.
   const b21bMeta = names.find(n => n.startsWith('bench-b21b') && n.endsWith('.sigmf-meta'));
   if (b21bMeta) {
     await loadPair(page, sampleDir, b21bMeta);
-    await page.waitForFunction(() => /No drift fit/.test(document.querySelector('#driftInfo').textContent), null, { timeout: 30000 });
-    const driftInfo = await page.textContent('#driftInfo');
-    const status = await page.textContent('#status');
-    assert(/No drift fit/.test(driftInfo), 'drift info: ' + driftInfo);
-    assert(/No drift fit/.test(status), 'status: ' + status);
-    assert(!/1,073,080|35,162/.test(driftInfo), 'impossible drift shown: ' + driftInfo);
-    console.log('ok detected start with no SFD is refused, not fitted');
+    await page.waitForFunction(() => document.querySelectorAll('#packets option').length > 1, null, { timeout: 30000 });
+    const opts = await page.$$eval('#packets option', os => os.map(o => ({ v: o.value, t: o.textContent })));
+    const target = opts.find(o => { const m = /([0-9]+\.[0-9]+) s/.exec(o.t); return m && Math.abs(parseFloat(m[1]) - 6.22) < 0.15; });
+    assert(target, 'Find packets did not offer 6.22 s: ' + JSON.stringify(opts));
+    await page.selectOption('#packets', target.v);
+    await page.waitForFunction(() => /Timing-equivalent/.test(document.querySelector('#driftInfo').textContent), null, { timeout: 15000 });
+    let driftInfo = await page.textContent('#driftInfo');
+    assert(!/No drift fit/.test(driftInfo), 'drift refused the clean packet: ' + driftInfo);
+    assert(/SFD timing offset/.test(driftInfo), driftInfo);
+    const startMatch = /Aligned points: start ([+-]?[0-9]+) Hz/.exec(driftInfo);
+    assert(startMatch && Math.abs(parseFloat(startMatch[1])) < 20000, 'points not aligned to the carrier: ' + driftInfo);
+    await page.check('#commonCrystal');
+    await page.waitForTimeout(300);
+    driftInfo = await page.textContent('#driftInfo');
+    const res = /residual ([+-]?[0-9.]+) ppm/.exec(driftInfo);
+    assert(res && Math.abs(parseFloat(res[1])) < 5, 'common-crystal residual: ' + driftInfo);
+    console.log('ok Find packets fits 6.22 s; common-crystal residual ' + res[1] + ' ppm');
+
+    // A manual start without an SFD must auto-refine to the nearby trace.
+    await page.fill('#startTime', '6.500');
+    await page.click('#useStart');
+    await page.waitForFunction(() => /Timing-equivalent/.test(document.querySelector('#driftInfo').textContent), null, { timeout: 15000 });
+    const refined = parseFloat(await page.inputValue('#startTime'));
+    assert(Math.abs(refined - 6.225) < 0.05, 'manual start not refined: ' + refined);
+    console.log('ok manual no-SFD start refined to the 6.22 s trace');
   }
 
   // Synthetic demo and optional screenshots.
   await page.click('#demo');
   await page.waitForFunction(() => /Carrier offset/.test(document.querySelector('#driftInfo').textContent), null, { timeout: 15000 });
-  assert((await page.textContent('#driftInfo')).includes('+3004 Hz') || (await page.textContent('#driftInfo')).includes('Carrier offset'));
+  assert((await page.textContent('#driftInfo')).includes('Carrier offset'));
+  await page.check('#commonCrystal');
+  await page.waitForTimeout(300);
+  const demoInfo = await page.textContent('#driftInfo');
+  const demoRes = /residual ([+-]?[0-9.]+) ppm/.exec(demoInfo);
+  assert(demoRes && Math.abs(parseFloat(demoRes[1])) < 0.5, 'demo common-crystal residual: ' + demoInfo);
+  console.log('ok synthetic demo; common-crystal residual ' + demoRes[1] + ' ppm');
   if (process.env.SHOT_DIR) {
     for (const theme of ['light', 'dark']) {
       await page.evaluate(t => document.documentElement.setAttribute('data-theme', t), theme);
