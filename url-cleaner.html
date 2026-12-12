@@ -272,6 +272,7 @@
         </div>
         <div class="button-row">
           <button id="paste-btn" class="action-btn" type="button">Paste &amp; clean</button>
+          <button id="paste-copy-btn" class="action-btn" type="button">Paste, clean &amp; copy</button>
           <button id="reset-btn" class="action-btn" type="button">Reset</button>
         </div>
         <div class="status" id="input-status"></div>
@@ -295,30 +296,33 @@
         <h2>What it removes</h2>
         <ul class="rules">
           <li>
-            <strong>Amazon</strong> — reduced to <code>/dp/ASIN</code>. Drops the product-name slug,
-            <code>ref=</code>, <code>tag=</code> (affiliate), search keywords and everything else.
+            <strong>Amazon</strong> — reduced to <code>/dp/ASIN</code>; the product slug,
+            <code>ref=</code>, <code>tag=</code> (affiliate) and the rest of the query are dropped.
           </li>
           <li>
-            <strong>AliExpress</strong> — reduced to <code>/item/ID.html</code>. Drops
-            <code>spm</code>, <code>algo_pvid</code>, <code>pdp_npi</code> and the rest of the query.
+            <strong>AliExpress</strong> — reduced to <code>/item/ID.html</code>; the whole query
+            (<code>spm</code>, <code>algo_pvid</code>, <code>pdp_npi</code> and the rest) is dropped.
           </li>
-          <li><strong>eBay</strong> — reduced to <code>/itm/ID</code>.</li>
+          <li><strong>eBay</strong> — reduced to <code>/itm/ID</code>; slug and query are dropped.</li>
           <li>
-            <strong>YouTube</strong> — keeps <code>v</code>, <code>t</code> and <code>list</code>; drops
-            <code>si</code>, <code>feature</code>, <code>pp</code>.
+            <strong>YouTube</strong> — keeps <code>v</code>, <code>t</code>, and <code>list</code>
+            with <code>index</code> for real playlists. A radio/mix list (<code>RD…</code>) is
+            generated from the video, so it is dropped with <code>start_radio</code>,
+            <code>si</code>, <code>feature</code> and <code>pp</code>.
           </li>
           <li><strong>Google search</strong> — keeps only <code>q</code>.</li>
           <li>
-            <strong>Everywhere</strong> — <code>utm_*</code>, <code>fbclid</code>, <code>gclid</code>,
-            <code>msclkid</code>, <code>mc_cid</code>/<code>mc_eid</code>, <code>igshid</code>,
-            <code>ttclid</code>, <code>twclid</code>, <code>yclid</code>, <code>_ga</code>,
-            <code>_gl</code>, <code>_hsenc</code>/<code>_hsmi</code>, <code>ref_src</code>,
-            <code>srsltid</code>, <code>spm</code>, <code>scm</code> and similar.
+            <strong>Everywhere</strong> — known tracking parameters are dropped:
+            <code>utm_*</code>, <code>fbclid</code>, <code>gclid</code>, <code>msclkid</code>,
+            <code>mc_cid</code>/<code>mc_eid</code>, <code>igshid</code>, <code>ttclid</code>,
+            <code>twclid</code>, <code>yclid</code>, <code>_ga</code>, <code>_gl</code>,
+            <code>_hsenc</code>/<code>_hsmi</code>, <code>ref_src</code>, <code>srsltid</code>,
+            <code>spm</code>, <code>scm</code> and similar.
           </li>
           <li>
-            Short links (<code>a.aliexpress.com/_…</code>, <code>amzn.to</code>,
-            <code>s.click.aliexpress.com</code>) redirect through a tracker and cannot be
-            cleaned without following them; they are flagged, not changed.
+            <strong>Short links</strong> (<code>a.aliexpress.com/_…</code>, <code>amzn.to</code>,
+            <code>s.click.aliexpress.com</code>) — flagged, not changed; the tracker has to be
+            followed to clean them.
           </li>
         </ul>
       </section>
@@ -501,13 +505,20 @@
             }
           }
 
-          // YouTube: keep only what selects the video/playlist/time.
+          // YouTube: keep only what selects the video/playlist/time. A radio/mix
+          // list (RD…) is generated from the seed video, so it adds nothing.
           if (/(^|\.)(youtube\.com|youtu\.be)$/.test(host)) {
             var keep = { v: 1, t: 1, list: 1, index: 1 };
+            var isRadio = (url.searchParams.get("list") || "").toLowerCase().indexOf("rd") === 0;
             var yt = new URLSearchParams();
             url.searchParams.forEach(function (value, name) {
-              if (keep[name]) yt.set(name, value);
-              else removed.push(name);
+              if (isRadio && (name === "list" || name === "index")) {
+                removed.push(name);
+              } else if (keep[name]) {
+                yt.set(name, value);
+              } else {
+                removed.push(name);
+              }
             });
             url.search = yt.toString();
             return { url: url.toString(), removed: removed };
@@ -604,13 +615,32 @@
           );
         });
 
+        document.getElementById("paste-copy-btn").addEventListener("click", function () {
+          if (!navigator.clipboard || !navigator.clipboard.readText) {
+            inputStatus.className = "status error";
+            inputStatus.textContent = "Clipboard read is not available here — paste into the box instead.";
+            return;
+          }
+          navigator.clipboard.readText().then(
+            function (text) {
+              inputEl.value = text;
+              clean();
+              copyOutput();
+            },
+            function () {
+              inputStatus.className = "status error";
+              inputStatus.textContent = "Clipboard read was refused — paste into the box instead.";
+            },
+          );
+        });
+
         document.getElementById("reset-btn").addEventListener("click", function () {
           inputEl.value = "";
           clean();
           inputEl.focus();
         });
 
-        document.getElementById("copy-btn").addEventListener("click", function () {
+        function copyOutput() {
           var text = outputEl.value;
           if (!text.trim()) {
             copyStatus.className = "status error";
@@ -631,7 +661,9 @@
           } else {
             fail();
           }
-        });
+        }
+
+        document.getElementById("copy-btn").addEventListener("click", copyOutput);
 
         clean();
       })();
