@@ -1,0 +1,1331 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#f7f7f2">
+<title>Radio modulation comparison</title>
+<style>
+      :root {
+        --page-bg: #f7f7f2;
+        --panel-bg: #ffffff;
+        --field-bg: #ffffff;
+        --text: #1f2520;
+        --muted: #5c645d;
+        --disabled: #888a88;
+        --border: #d9ddd4;
+        --accent: #1d6b43;
+        --accent-soft: #eef6ef;
+        --chip-selected-text: #ffffff;
+        --error-text: #8c1d1d;
+      }
+
+      :root[data-theme="dark"] {
+        --page-bg: #111713;
+        --panel-bg: #1a241d;
+        --field-bg: #131b15;
+        --text: #e5efe6;
+        --muted: #b2beb4;
+        --disabled: #7a827b;
+        --border: #3a4d40;
+        --accent: #81d39d;
+        --accent-soft: #23362a;
+        --chip-selected-text: #0f1b13;
+        --error-text: #ffb4b4;
+      }
+
+      /* ============================================================
+       SHARED BASE STYLES - do not modify
+       ============================================================ */
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        background: var(--page-bg);
+        color: var(--text);
+        font-family: "Segoe UI", Helvetica, Arial, sans-serif;
+        line-height: 1.5;
+      }
+
+      main {
+        width: min(100%, 96rem);
+        margin: 0 auto;
+        padding: 2rem 1rem 3rem;
+      }
+
+      header {
+        margin-bottom: 1rem;
+      }
+
+      h1 {
+        margin: 0;
+        font-size: clamp(2rem, 5vw, 2.75rem);
+        line-height: 1.1;
+      }
+
+      .subtitle {
+        margin: 0.5rem 0 0;
+        color: var(--muted);
+        font-size: 0.98rem;
+      }
+
+      .top-actions {
+        margin-top: 0.75rem;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.6rem;
+      }
+
+      .action-btn {
+        border: 1px solid var(--border);
+        background: var(--panel-bg);
+        color: var(--text);
+        padding: 0.45rem 0.75rem;
+        font: inherit;
+        font-size: 0.9rem;
+        line-height: 1.2;
+        cursor: pointer;
+      }
+
+      .action-btn:hover {
+        border-color: var(--accent);
+        color: var(--accent);
+      }
+
+      a.action-btn {
+        display: inline-block;
+        text-decoration: none;
+      }
+
+      .hosted-note {
+        margin: 0.55rem 0 0;
+        color: var(--muted);
+        font-size: 0.88rem;
+      }
+
+      .attribution-block[hidden] {
+        display: none !important;
+      }
+
+      .attribution-link {
+        color: inherit;
+        text-decoration: underline;
+      }
+
+      section {
+        background: var(--panel-bg);
+        border: 1px solid var(--border);
+        padding: 1rem;
+        margin-top: 1rem;
+      }
+
+      .formulas-section {
+        margin-top: 1.5rem;
+      }
+
+      h2 {
+        margin: 0 0 1rem;
+        font-size: 1rem;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: var(--muted);
+      }
+
+      .field {
+        display: grid;
+        gap: 0.35rem;
+        margin-bottom: 0.9rem;
+      }
+
+      label {
+        font-weight: 600;
+        display: grid;
+        gap: 0.35rem;
+      }
+
+      input,
+      select,
+      textarea {
+        width: 100%;
+        padding: 0.75rem 0.85rem;
+        border: 1px solid var(--border);
+        border-radius: 0;
+        background: var(--field-bg);
+        color: var(--text);
+        font: inherit;
+      }
+
+      input:focus,
+      select:focus,
+      textarea:focus {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+        border-color: var(--accent);
+      }
+
+      .chip-group {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.45rem;
+      }
+
+      .chip {
+        border: 1px solid var(--border);
+        background: var(--panel-bg);
+        color: var(--text);
+        padding: 0.35rem 0.7rem;
+        border-radius: 999px;
+        font: inherit;
+        font-size: 0.9rem;
+        cursor: pointer;
+      }
+
+      .chip:hover {
+        border-color: var(--accent);
+        color: var(--accent);
+      }
+
+      .chip.selected {
+        border-color: var(--accent);
+        background: var(--accent);
+        color: #fff;
+      }
+
+      .chip.selected:hover {
+        border-color: var(--accent);
+        color: #fff;
+      }
+
+      .chip:disabled {
+        color: var(--disabled);
+        border-color: var(--border);
+        cursor: not-allowed;
+        opacity: 0.7;
+      }
+
+
+  a:not(.action-btn) { color:var(--accent); text-decoration:none; }
+  a:not(.action-btn):hover { text-decoration:underline; }
+  .chip.selected, .chip.selected:hover { color:var(--chip-selected-text); }
+  .fields { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:0.8rem; align-items:end; }
+  .payload-controls { display:grid; grid-template-columns:180px 195px minmax(0,1fr); gap:.8rem; align-items:end; }
+  .fields label,.payload-controls label { font-size:.88rem; }
+  .fields input,.fields select,.payload-controls input { padding:.45rem .6rem; }
+  .payload-range { display:flex; align-items:center; gap:.8rem; margin:.5rem 0 .35rem; }
+  .payload-range input { padding:0; border:0; accent-color:var(--accent); flex:1; width:auto; min-width:0; }
+  .payload-range span { white-space:nowrap; }
+  .radio-settings { padding:.65rem .8rem; border:1px solid var(--border); margin:.65rem 0; }
+  .radio-settings .fields { margin-top:.8rem; }
+  .hint { color:var(--muted); font-size:.85rem; margin:.45rem 0; }
+  #zoom-hint { position:absolute; top:100%; right:0; margin:.3rem 0 0; padding:.3rem .5rem; width:max-content; max-width:100%; text-align:right; background:var(--panel-bg); border:1px solid var(--border); border-radius:6px; box-shadow:0 2px 6px rgba(0,0,0,.12); z-index:2; pointer-events:none; }
+  #zoom-hint[hidden] { display:none; }
+  .bar { display:flex; flex-wrap:wrap; gap:.45rem; align-items:center; margin:.55rem 0; }
+  .bar strong { font-size:.85rem; margin-right:.2rem; }
+  .methods { display:flex; flex-wrap:wrap; gap:.4rem; margin:.6rem 0; }
+  .method { border:1px solid var(--border); background:var(--field-bg); color:var(--text); padding:.45rem .65rem; display:flex; align-items:center; gap:.45rem; font:inherit; font-size:.87rem; cursor:pointer; }
+  .method[aria-pressed="false"] { color:var(--muted); opacity:.65; }
+  .swatch { width:.8rem; height:.8rem; border-radius:50%; background:var(--color); display:inline-block; flex:none; }
+  .method[aria-pressed="false"] .swatch { background:transparent; border:2px solid var(--color); }
+  .method:hover { border-color:var(--accent); }
+  .method-percent { color:var(--muted); font-variant-numeric:tabular-nums; width:5.5ch; flex:none; text-align:right; border-left:1px solid var(--border); padding-left:.4rem; }
+  .threshold-summary { color:var(--muted); font-size:.85rem; margin:.4rem 0; min-height:1.5em; }
+  .chart-toolbar { display:flex; justify-content:space-between; gap:.6rem; flex-wrap:wrap; align-items:center; }
+  .zoom-actions { display:inline-flex; gap:.45rem; flex:none; }
+  #scale-group { position:relative; }
+  .axis-toolbar { display:flex; flex-wrap:wrap; gap:.7rem; align-items:center; margin-top:.65rem; }
+  .axis-choice { display:flex; align-items:center; gap:.35rem; font-size:.85rem; }
+  .axis-choice .chip { padding:.3rem .65rem; }
+  .chip:disabled:hover { border-color:var(--border); color:var(--disabled); }
+  canvas.zoom-mode { cursor:crosshair; touch-action:none; }
+  .chart-wrap { position:relative; width:100%; height:clamp(360px,49vw,565px); margin-top:.5rem; }
+  canvas { width:100%; height:100%; display:block; touch-action:pan-y; }
+  .tooltip { position:absolute; pointer-events:none; z-index:1; max-width:min(280px,85%); background:var(--panel-bg); border:1px solid var(--border); padding:.55rem .7rem; font-size:.8rem; box-shadow:0 3px 12px #0002; }
+  .tooltip[hidden] { display:none; }
+  .status { min-height:3.5em; font-size:.85rem; color:var(--muted); margin:.4rem 0; }
+  .inspector { display:grid; grid-template-columns:minmax(200px,1.4fr) repeat(3,minmax(100px,1fr)); gap:.6rem; align-items:stretch; }
+  .value { border:1px solid var(--border); padding:.7rem; min-width:0; }
+  .value span { display:block; color:var(--muted); font-size:.8rem; }
+  .value strong { display:block; font-size:1.2rem; font-variant-numeric:tabular-nums; }
+  .value select { padding:.4rem; margin-top:.3rem; font-size:.85rem; }
+  .detail-text { min-height:4.5em; font-size:.87rem; margin:.65rem 0 0; overflow-wrap:anywhere; }
+  details summary { cursor:pointer; font-weight:600; }
+  details p, details li { font-size:.9rem; }
+  @media(max-width:650px) {
+    main { padding:1rem .65rem 2rem; }
+    section { padding:.7rem; }
+    .fields,.payload-controls { grid-template-columns:repeat(2,minmax(0,1fr)); }
+    .payload-controls .payload-range { grid-column:1/-1; }
+    .methods { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
+    .method { font-size:.78rem; padding:.4rem; gap:.3rem; text-align:left; }
+    .method-percent { margin-left:auto; width:4.6ch; padding-left:.25rem; }
+    .method .swatch { width:.65rem; height:.65rem; }
+    .inspector { grid-template-columns:repeat(2,minmax(0,1fr)); }
+    .inspector .value:first-child { grid-column:1/-1; }
+    .chart-wrap { height:440px; }
+    .chip { font-size:.8rem; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Radio modulation comparison</h1>
+    <p class="subtitle">Compare PHY bit rate, packet airtime and link budget across LoRa, FLRC, (G)FSK, Bluetooth, IEEE 802.15.4, Wi-Fi and Wi-Fi HaLow.</p>
+    <div class="top-actions">
+      <a class="action-btn" href="index.html">Back to index</a>
+      <button id="toggle-theme-btn" class="action-btn" aria-pressed="false">Theme: Auto</button>
+      <button id="toggle-attribution-btn" class="action-btn" type="button" aria-expanded="true">Hide attribution</button>
+    </div>
+    <div id="attribution-block" class="attribution-block">
+      <p id="hosted-note" class="hosted-note">
+        Did you know: this calculator can be saved and used locally!
+      </p>
+      <p class="hosted-note">
+        CC BY-SA 4.0 &bull; By NomDeTom &bull;
+        <a
+          class="attribution-link"
+          href="https://github.com/nomdetom/nomdetom.github.io"
+          >GitHub repo</a
+        >
+        &bull;
+        <a
+          class="attribution-link"
+          href="https://buymeacoffee.com/nomdetom"
+          >Buy me a coffee</a
+        >
+      </p>
+    </div>
+  </header>
+
+  <section>
+    <h2>Comparison settings</h2>
+    <div class="payload-controls">
+      <label>PHY payload (bytes)<input type="number" id="payload" min="0" max="65535" step="1" value="32"></label>
+      <label>TX time threshold (ms)<input type="number" id="tx-threshold" min="0.01" max="100000000" step="any" value="1000"></label>
+      <div class="payload-range">
+        <span class="hint">0 B</span><input type="range" id="payload-range" aria-label="Payload bytes" min="0" max="2342" value="32"><span class="hint" id="payload-max">2,342 B</span>
+      </div>
+    </div>
+    <p class="hint" id="packet-limits"><strong>Max PHY payload</strong> · LoRa/BLE 255 B · LR2021 FLRC 511 B · SX1280 FLRC 127 B · Zigbee 125 B · LR2021 (G)FSK <span id="fsk-max">255</span> B · SX1280 (G)FSK 255 B · Wi-Fi 2,342 B · HaLow 507–2,342 B. Type larger test payloads to extend the slider.</p>
+    <details class="radio-settings">
+      <summary>Radio settings · TX power, chipset, coding, LDRO and framing</summary>
+      <div class="fields">
+      <label>Sub-GHz TX power (dBm)<input type="number" id="sub-power" min="-30" max="40" step="0.5" value="22"></label>
+      <label>2.4 GHz TX power (dBm)<input type="number" id="wide-power" min="-30" max="40" step="0.5" value="12"></label>
+      <label>5 GHz TX power (dBm)<input type="number" id="high-power" min="-30" max="40" step="0.5" value="18"></label>
+      <label>Net antenna gain − losses (dB)<input type="number" id="gain" min="-30" max="30" step="0.5" value="0"></label>
+      <label>Radio chipset<select id="chip"><option value="all">All chipsets</option><option value="SX1262">SX1262</option><option value="LR2021">LR2021</option><option value="SX1280">SX1280</option><option value="AT86RF212B">AT86RF212B</option><option value="CC1352P">CC1352P</option><option value="EFR32MG24">EFR32MG24</option><option value="ESP32-C5">ESP32-C5</option><option value="MM6108">MM6108</option></select></label>
+      <label>LoRa coding rate<select id="lora-cr"><option value="all">All (4/5–4/8)</option><option value="5">4/5</option><option value="6">4/6</option><option value="7">4/7</option><option value="8">4/8</option></select></label>
+      <label>LoRa LDRO<select id="ldro"><option value="all">On and off</option><option value="auto">Recommended / automatic</option><option value="off">Off</option><option value="on">On</option></select></label>
+      <label>FLRC coding rate<select id="flrc-cr"><option value="all">All</option><option value="0">0 · 1/2</option><option value="1">1 · 3/4</option><option value="2">2 · uncoded</option><option value="3">3 · 2/3 (LR2021)</option></select></label>
+      <label>LR2021 (G)FSK framing<select id="fsk-framing"><option value="8">8-bit length · 255 B</option><option value="16">16-bit length · 32,767 B</option><option value="0">Fixed length · 65,535 B</option></select></label>
+      </div>
+      <p class="hint">Band-wide TX powers are comparison assumptions; an individual radio may have a lower output capability.</p>
+    </details>
+    <p class="hint">Payload excludes radio framing and CRC. Dashed airtime clouds indicate extrapolated single-packet airtime above the packet-length limit.</p>
+    <div class="bar"><strong>Modulations</strong><button class="action-btn" id="all">All</button><button class="action-btn" id="none">None</button><button class="action-btn" id="sub-only">Sub-GHz</button><button class="action-btn" id="wide-only">2.4 GHz</button><button class="action-btn" id="high-only">5 GHz</button></div>
+    <div class="methods" id="methods"></div>
+    <p class="threshold-summary" id="threshold-summary" aria-live="polite"></p>
+    <p class="hint">Percentages count selected configurations equally, including extrapolated airtime.</p>
+    <div class="bar" role="group" aria-label="Chart display options">
+      <button type="button" id="points" class="chip selected" aria-pressed="true">Settings</button>
+      <button type="button" id="envelopes" class="chip selected" aria-pressed="true">Clouds</button>
+      <button type="button" id="split" class="chip" aria-pressed="false">Separate setting envelopes</button>
+      <button type="button" id="published" class="chip" aria-pressed="false">Published sensitivity only</button>
+      <button type="button" id="presets" class="chip" aria-pressed="false">Highlight Meshtastic presets</button>
+    </div>
+  </section>
+
+  <section>
+    <div class="chart-toolbar">
+      <div class="chip-group" id="charts" role="group" aria-label="Chart">
+        <button class="chip selected" data-chart="rateBudget" aria-pressed="true">Bit rate vs. link budget</button>
+        <button class="chip" data-chart="airBudget" aria-pressed="false">Airtime vs. link budget</button>
+        <button class="chip" data-chart="rateAir" aria-pressed="false">Bit rate vs. airtime</button>
+      </div>
+      <div class="chip-group" id="scale-group" role="group" aria-label="Chart scale">
+        <button id="overview" class="chip selected" aria-pressed="true">Overview</button>
+        <button id="detail" class="chip" aria-pressed="false">Detail</button>
+        <span class="zoom-actions">
+          <button id="zoom-region" class="chip" aria-pressed="false">Zoom region</button>
+          <button id="fit" class="action-btn">Fit detail</button>
+          <span class="hint" id="zoom-hint" hidden>Drag a box or along one axis with Zoom region. Fit detail frames the active settings.</span>
+        </span>
+      </div>
+    </div>
+    <div class="axis-toolbar">
+      <div class="axis-choice" role="group" aria-label="X axis scale" id="x-scale">
+        <span>X axis</span><button class="chip" data-scale="log" aria-pressed="true">Log</button><button class="chip" data-scale="linear" aria-pressed="false">Linear</button>
+      </div>
+      <div class="axis-choice" role="group" aria-label="Y axis scale" id="y-scale">
+        <span>Y axis</span><button class="chip" data-scale="log" aria-pressed="true">Log</button><button class="chip" data-scale="linear" aria-pressed="false">Linear</button>
+      </div>
+    </div>
+    <div class="chart-wrap" id="chart-wrap">
+      <canvas id="chart" tabindex="0" aria-label="Radio comparison scatter plot. Hover or click settings, or use left and right arrow keys to inspect points."></canvas>
+      <div class="tooltip" id="tooltip" hidden></div>
+    </div>
+    <div class="status" id="chart-status" aria-live="polite"></div>
+    <div class="inspector">
+      <div class="value">
+        <span>Selected setting</span>
+        <select id="inspect" aria-label="Select radio configuration"><option value="">Choose a point</option></select>
+      </div>
+      <div class="value"><span>Effective PHY bit rate</span><strong id="out-rate">—</strong></div>
+      <div class="value"><span>Link budget</span><strong id="out-budget">—</strong></div>
+      <div class="value"><span>Packet airtime</span><strong id="out-air">—</strong></div>
+    </div>
+    <p class="detail-text" id="out-detail">Hover over a setting to view it, or click to keep it selected. Use the selector to inspect overlapping points.</p>
+    <button class="action-btn" id="export">Download visible settings (CSV)</button>
+  </section>
+
+  <section>
+    <details>
+      <summary>Model, packet formats and sources</summary>
+      <p><strong>Link budget</strong> = TX power + net antenna gain − receiver sensitivity. This is allowable path loss in dB. Frequency-dependent propagation, interference and external PA/LNA effects are outside this calculation. Solid dots use the tabulated sensitivity for the stated radio/test mode. Hollow dots use an estimate or an assumed sensitivity for a different configuration. Cloud envelopes are smooth buffered contours around the sampled settings. They illustrate the local clusters, with gaps between well-separated points and no straight shortcuts across curved regions. The individual points identify actual sampled settings. On airtime plots, a dashed, unfilled envelope indicates an extrapolation beyond the specified maximum payload. The extrapolation assumes the same packet format and represents a hypothetical single transmission. Real transfers above the maximum must be split into valid packets, with additional framing overhead.</p>
+      <p><strong>Bit rate</strong> is the information rate after coding but before PHY framing. LoRa uses (SF − 2 × LDRO) × BW / 2<sup>SF</sup> × 4/CR. FLRC uses raw rate × coding ratio. GFSK and BLE use the configured PHY information rate. Airtime includes packet overhead and coding, with no turnaround, interframe gaps, network headers, acknowledgements or retransmissions.</p>
+      <ul>
+        <li><strong>LoRa:</strong> SF5–12 and legacy CR 4/5–4/8. SX1262 sub-GHz uses its 10 bandwidths (7.8125–500 kHz). LR2021 spans the bandwidths in its modulation command, including 31.25–1000 kHz; SX1280 has four bandwidths (203.125–1625 kHz) and automatically reduces bits per symbol at SF11/12. LR2021 and SX1262 permit both LDRO settings. An explicit header, 16-bit CRC, 12 programmed preamble symbols at SF5/6 and 8 otherwise are used. Airtime uses the modern LoRa symbol count, with the SF5/6 adjustment. Max 255 bytes (zero-byte overhead is a theoretical point below the specified minimum). Sensitivity is taken from CR 4/5 tables or interpolated/extrapolated versus log bandwidth and SF. Other CR/LDRO values share the reference sensitivity estimate; actual coding and drift effects depend on the packet and receiver. LDRO off at long symbol times can be unreliable. Long interleaver modes are outside the legacy CR set.</li>
+        <li><strong>FLRC:</strong> LR2021 (both bands, 8 rate/BW pairs, 4 CRs) and SX1280 (2.4 GHz, 6 pairs, 3 CRs). Uses a 4-byte AGC preamble, 21 timing bits, 4-byte sync, 16-bit length field and 2-byte CRC. The airtime equations count preamble, sync and length separately from the coded payload/CRC/tail. Tail is 6 bits for 1/2 and 3/4. Payload limits are 6–511 B (LR2021) and 6–127 B (SX1280); smaller payloads show theoretical framing airtime. LR2021 sensitivities at 3/4 use datasheet tables. For other CRs, the differences from SX1280 at the closest raw rate are applied, interpolating 2/3 between 1/2 and 3/4. These are estimates.</li>
+        <li><strong>(G)FSK:</strong> LR2021 sub-GHz continuous rate sampled logarithmically from 0.5–2000 kbps plus published test points. Sensitivity uses 915 MHz FSK anchors at different deviations and RX bandwidths, with log-rate interpolation and 10 dB/decade extrapolation. These are illustrative estimates of (G)FSK performance. SX1280 2.4 GHz uses all 13 published rate/BW pairs. For LR2021 at 2.4 GHz, a continuous-rate estimate uses the SX1280 sensitivity-vs-rate trend (where multiple bandwidths exist, the better sensitivity is used). These projected values are marked as estimates. Framing uses 4-byte preamble, 4-byte sync, 2-byte CRC and an 8-bit length for LR2021 by default, 9 bits for SX1280. LR2021 also offers fixed or extended-length framing.</li>
+        <li><strong>IEEE 802.15.4 (Zigbee and Thread):</strong> The common 2.4 GHz PHY uses O-QPSK with DSSS (32 chips per 4 data bits, 2 Mcps, 250 kbps). LR2021 has a published sensitivity of −103 dBm, ESP32-C5 −104 dBm, and EFR32MG24 −105.4 dBm with the same PHY. Airtime includes 4-byte preamble, 1-byte start delimiter, 1-byte PHY length field and 2-byte frame check sequence; maximum PSDU is 127 bytes, so up to 125 bytes of payload before the FCS. MAC headers are part of that payload.</li>
+        <li><strong>Sub-GHz Zigbee:</strong> Zigbee specifies BPSK DSSS at 20 kbps (868.3 MHz) and 40 kbps (915 MHz band), with the same 8-byte framing overhead and 125-byte payload limit. AT86RF212B publishes −110 and −108 dBm, respectively, at 1% PER. Its recommended transmit power mappings reach +6 dBm (868 MHz BPSK-20) and +10 dBm (915 MHz BPSK-40). The regional modes use uncoded 100 kbps GFSK (Europe, modulation index 0.5) and 500 kbps GFSK (North America, modulation index 0.76). Their framing uses an 8-byte preamble, 2-byte SFD, 2-byte PHR and 2-byte FCS, with a 125-byte payload limit. CC1352P sensitivity examples are −104 and −94 dBm at 1% PER for 127-byte test packets. All points use the selected band-wide TX power for link-budget comparison.</li>
+        <li><strong>Bluetooth LE and Bluetooth 5 Long Range:</strong> LR2021 and ESP32-C5 LE 1M, 2M, Coded S=2 (500 kbps) and S=8 (125 kbps). S=2 and S=8 are the standardized Bluetooth 5 LE Coded PHY modes, shown as a separate Long Range group. LR2021 supplies the compatible radio PHY, while ESP32-C5 integrates a Bluetooth LE controller. The coded PHY uses 80 µs preamble + 256 µs access address + 16 µs coding indicator + 24 µs TERM1, then (16 header + 8 × payload + 24 CRC + 3 TERM2) × S µs. Uncoded PHY uses 1 or 2-byte preamble, 4-byte access address, 2-byte PDU header and 3-byte CRC. Payload 0–255 bytes at PHY level, including any link-layer payload fields.</li>
+        <li><strong>Wi-Fi (ESP32-C5, 2.4 and 5 GHz):</strong> Published 802.11a/b/g, HT20/40 MCS0–7, VHT20 MCS0–7, and HE20 MCS0–9 (2.4 GHz) or MCS0–7 (5 GHz) modes are shown, covering the chipset sensitivity tables. One spatial stream is used. DSSS/CCK uses 192/96 µs long/short preambles; OFDM uses 20 µs, HT mixed 36 µs, VHT 40 µs and HE SU 43.2/44/52 µs for the modeled guard intervals. Airtime includes a four-byte FCS, 16 service bits and 6 tail bits for OFDM, symbol rounding, 2.4 GHz signal extension, and a single MPDU delimiter/padding for VHT/HE. HE is a BCC-based airtime approximation with zero optional packet extension. The comparison uses a conventional single MPDU cap of 2,346 bytes including FCS (2,342 B in the payload field); multi-frame aggregation and larger negotiated MPDUs use different limits. Channel access, acknowledgements and IP/network overhead are excluded.</li>
+        <li><strong>Wi-Fi HaLow (MM6108):</strong> All published module rate/BW pairs (1/2/4/8 MHz, MCS0–7 plus 1 MHz MCS10), with 8 µs and 4 µs guard intervals. MCS10 repeats BPSK 1/2 for 150 or 166.7 kbps. The BCC airtime model uses 560 µs preamble at 1 MHz or 240 µs short preamble at wider bandwidths, 40/36 µs data symbols, eight service bits, six encoder-tail bits and four FCS bytes. A non-aggregated 511-byte PSDU accommodates 507 bytes before FCS. Above that, a single-MPDU aggregate is modeled if its 511-symbol limit permits a larger frame, adding a four-byte delimiter and four-byte alignment, capped at the conventional Wi-Fi single-MPDU limit. Sensitivities are the module’s published 10% PER figures for 1000-byte test packets; one sensitivity per MCS/BW is used for both GIs.</li>
+      </ul>
+      <p><strong>Meshtastic presets:</strong> Highlighted diamonds correspond to the SF, BW, CR and automatic LDRO combinations from the <a href="https://github.com/meshtastic/firmware/blob/master/src/mesh/MeshRadio.h">firmware preset table</a>, including Long Slow and the regional Lite, Narrow and Tiny presets. The overlay follows the current chipset and setting filters. Coordinates use the common LoRa packet framing described above for comparability. Hover or select a preset to see airtime using the firmware’s 16-symbol sub-GHz or 12-symbol 2.4 GHz preamble for the same PHY payload.</p>
+      <p><strong>Sensitivity conditions differ:</strong> LR2021 LoRa is specified at 1% PER with 64-byte packets, SX1280 LoRa/FLRC at 1% PER with 10-byte test payloads, LR2021 FSK anchors at 0.1% BER, BLE at 30.8% PER, and LR2021, ESP32-C5, EFR32MG24 and AT86RF212B 802.15.4 at 1% PER with 20-byte test packets. CC1352P regional FSK uses 1% PER with 127-byte test payloads. ESP32-C5 Wi-Fi uses 8% PER for 802.11b and 10% PER for OFDM PHYs. HaLow uses 10% PER with 1000-byte test packets. A point's sensitivity is held constant when packet length changes. These thresholds cannot be interpreted as equivalent packet reliability.</p>
+      <p><strong>References</strong></p>
+      <ul>
+        <li><a href="https://www.semtech.com/products/wireless-rf/lora-plus/lr2021">Semtech LR20xx datasheet Rev 2.2</a>, Tables 3-8, 3-12–3-18, 9-3/4, 11-8 and §18.1–18.3; AN1200.101 FLRC Improvements.</li>
+        <li><a href="https://www.semtech.com/products/wireless-rf/lora-connect/sx1280">Semtech SX1280/1 datasheet Rev 3.3</a>, Tables 6-1, 6-5, 6-7, §7.3/7.4, Table 14-8.</li>
+        <li><a href="https://www.semtech.com/products/wireless-rf/lora-connect/sx1262">Semtech SX1261/2 datasheet Rev 2.2</a>, receiver specs and §6.1; RadioLib <a href="https://github.com/jgromes/RadioLib/blob/master/src/protocols/PhysicalLayer/PhysicalLayer.cpp">PhysicalLayer</a> modern LoRa symbol count.</li>
+        <li><a href="https://csa-iot.org/wp-content/uploads/2023/04/05-3474-23-csg-zigbee-specification-compressed.pdf">Zigbee specification R23</a>, Annexes D.12, D.14 and F.1; <a href="https://ww1.microchip.com/downloads/en/DeviceDoc/Atmel-42002-MCU_Wireless-AT86RF212B_Datasheet.pdf">AT86RF212B datasheet</a>, §8.1 and §12.7; <a href="https://www.ti.com/lit/ds/symlink/cc1352p.pdf">CC1352P datasheet</a>, sub-GHz receiver specifications; <a href="https://www.silabs.com/documents/public/data-sheets/efr32mg24-datasheet.pdf">EFR32MG24 datasheet</a>, §4.9.2.2.</li>
+        <li><a href="https://csa-iot.org/all-solutions/zigbee/zigbee-faq/">Connectivity Standards Alliance Zigbee FAQ</a>; <a href="https://docs.nordicsemi.com/r/bundle/ps_nrf52840/page/radio.html">Nordic nRF52840 RADIO</a>, IEEE 802.15.4 frame format; LR20xx Rev 2.2 Table 3-16 and §19.</li>
+        <li><a href="https://www.espressif.com/sites/default/files/documentation/esp32-c5_datasheet_en.pdf">Espressif ESP32-C5 datasheet v1.5</a>, Tables 6-4, 6-10, 6-18–6-22; <a href="https://www.tek.com/en/documents/primer/wi-fi-overview-80211-physical-layer-and-transmitter-measurements">802.11 PHY formats</a>; <a href="https://www.mathworks.com/help/wlan/gs/s1g-ppdu-structure.html">S1G PPDU structure</a>; <a href="https://www.morsemicro.com/download/mm6108-mf08651-us-data-sheet/">Morse Micro MM6108-MF08651-US module datasheet</a>, Table 9.</li>
+        <li><a href="https://www.bluetooth.com/wp-content/uploads/2022/05/the-bluetooth-le-primer-v1.2.0.pdf">Bluetooth LE Primer</a>, §7 (LE packet formats); Bluetooth Core specification, Vol 6 Part B.</li>
+        <li><a href="https://meshtastic.org/docs/overview/radio-settings/#presets">Meshtastic link-budget chart</a> and <a href="https://nomdetom.github.io/lora-airtime-calculator.html">LoRa airtime calculator</a>.</li>
+      </ul>
+    </details>
+  </section>
+</main>
+<script>
+"use strict";
+const families = [
+  {id:"lora-sub", name:"Sub-GHz LoRa", color:"#147b42", dark:"#69d49a", band:"sub"},
+  {id:"lora-wide", name:"2.4 GHz LoRa", color:"#1672bd", dark:"#77baff", band:"wide"},
+  {id:"flrc-sub", name:"Sub-GHz FLRC", color:"#b45309", dark:"#ffb45b", band:"sub"},
+  {id:"flrc-wide", name:"2.4 GHz FLRC", color:"#9a428e", dark:"#ed9ade", band:"wide"},
+  {id:"fsk-sub", name:"Sub-GHz (G)FSK", color:"#a32935", dark:"#ff848b", band:"sub"},
+  {id:"fsk-wide", name:"2.4 GHz (G)FSK", color:"#087d85", dark:"#52d7dc", band:"wide"},
+  {id:"ble", name:"Bluetooth LE 1M/2M", color:"#7051b4", dark:"#c1a5ff", band:"wide"},
+  {id:"ble-coded", name:"Bluetooth 5 Long Range", color:"#9c389e", dark:"#f09cf1", band:"wide"},
+  {id:"zigbee-sub", name:"Sub-GHz 802.15.4 (Zigbee)", color:"#63751b", dark:"#c2dd77", band:"sub"},
+  {id:"zigbee", name:"2.4 GHz 802.15.4 (Zigbee)", color:"#746217", dark:"#f1d36a", band:"wide"},
+  {id:"wifi-wide", name:"2.4 GHz Wi-Fi", color:"#34598a", dark:"#9bb9eb", band:"wide"},
+  {id:"wifi-high", name:"5 GHz Wi-Fi", color:"#646e7a", dark:"#b9c5d3", band:"high"},
+  {id:"halow", name:"Wi-Fi HaLow", color:"#ac4760", dark:"#f59bb0", band:"sub"}
+];
+const lrSensitivity = {"SUB":{"1000":[-112.5,-115.5,-118.0,-120.0,-123.0,-126.0,-129.0,-131.0],"800":[-113.0,-115.5,-118.0,-121.0,-124.0,-126.5,-130.0,-132.0],"500":[-116.0,-119.0,-122.0,-124.5,-127.5,-130.0,-133.0,-135.5],"400":[-117.0,-120.0,-122.5,-125.5,-128.5,-130.5,-134.0,-136.5],"250":[-119.0,-122.0,-124.5,-127.5,-130.0,-133,-135.5,-138.5],"200":[-119.0,-122.5,-125.0,-128.0,-131.0,-133.5,-136.0,-139.0],"125":[-122.0,-125.0,-127.5,-130.5,-133.0,-136.0,-138.5,-141.5],"62":[-124.5,-126.5,-129.0,-132.0,-135.0,-137.5,-140.5,-143.0],"31":[-128.0,-130.5,-133.0,-135.5,-138.0,-142.0,-144.5,-147.0]},"2G4":{"1000":[-110.0,-113.0,-115.5,-118.5,-121.5,-123.5,-126.5,-129.5],"800":[-111.0,-114.0,-116.5,-119.5,-122.5,-125.0,-128.0,-130.5],"500":[-112.5,-116.0,-118.5,-121.5,-124.0,-127.0,-129.5,-132.5],"400":[-114.0,-117.0,-119.5,-123.0,-125.5,-128.0,-131.0,-134.0],"200":[-117.0,-120.0,-123.0,-125.5,-128.5,-131.0,-134.0,-137.0]}};
+const sx128Lora = {
+  203.125:[-109,-111,-115,-118,-121,-124,-127,-130],
+  406.25:[-107,-110,-113,-116,-119,-122,-125,-128],
+  812.5:[-105,-108,-112,-115,-117,-120,-123,-126],
+  1625:[-99,-103,-106,-109,-111,-114,-117,-120]
+};
+const sx126Lora = {
+  10.4166667:[-134,-148], 125:[-124,-137], 250:[-121,-134], 500:[-117,-129]
+};
+const lrBandwidths = [31.25,41.6666667,62.5,83.3333333,101.5625,125,203.125,250,406.25,500,812.5,1000];
+const lrBwMap = {31:31.25,62:62.5,200:203.125,400:406.25,800:812.5};
+const ratePairs = [
+  [2600,2666,-100.5,-99],[2080,2222,-101.5,-100],[1300,1333,-104.5,-101.5],
+  [1040,1333,-105,-102.5],[650,740,-107,-104],[520,571,-108.5,-105],
+  [325,357,-110,-108],[260,307,-111,-108.5]
+];
+// SX1280 Table 6-5: sensitivities in order CR 0, 1, 2 (1/2, 3/4, 1).
+const sxFlrc = [
+  [1300,1200,-99,-100,-96],[1040,1200,-101,-100,-97],[650,600,-104,-103,-99],
+  [520,600,-104,-104,-100],[325,300,-106,-106,-101],[260,300,-106,-105,-103]
+];
+const sxFsk = [
+  [2000,2400,-83],[1600,2400,-84],[1000,2400,-87],[1000,1200,-88],
+  [800,2400,-87],[800,1200,-89],[500,1200,-90],[500,600,-89],
+  [400,1200,-91],[400,600,-90],[250,600,-92],[250,300,-93],[125,300,-95]
+];
+const lrFsk = [[0.6,-126],[1.2,-124.5],[4.8,-121.5],[38.4,-113],[50,-116],[100,-110.5],[250,-106]];
+const crRatios = [0.5,0.75,1,2/3];
+const crNames = ["1/2","3/4","1 (uncoded)","2/3"];
+// name, SF, sub-GHz BW, 2.4 GHz BW (or null), CR denominator
+const meshPresets = [
+  ["Short Turbo",7,500,1625,5],["Short Fast",7,250,812.5,5],
+  ["Short Slow",8,250,812.5,5],["Medium Turbo",9,500,1625,5],
+  ["Medium Fast",9,250,812.5,5],["Medium Slow",10,250,812.5,5],
+  ["Long Turbo",11,500,1625,8],["Long Fast",11,250,812.5,5],
+  ["Long Moderate",11,125,406.25,8],["Long Slow",12,125,406.25,8],
+  ["Lite Fast",9,125,null,5],["Lite Slow",10,125,null,5],
+  ["Narrow Fast",7,62.5,null,6],["Narrow Slow",8,62.5,null,6],
+  ["Tiny Fast",7,15.625,null,5],["Tiny Slow",8,15.625,null,6]
+];
+const config = [];
+function add(p) {
+  p.id = String(config.length);
+  p.family = families.find(f => f.id === p.familyId);
+  config.push(p);
+}
+function logEstimate(anchors, x) {
+  const sorted = [...anchors].sort((a,b) => a[0]-b[0]);
+  const exact = sorted.find(a => Math.abs(a[0]-x)<1e-6);
+  if (exact) return {value:exact[1],exact:true};
+  if (x < sorted[0][0] || x > sorted.at(-1)[0]) {
+    const a = x<sorted[0][0] ? sorted[0] : sorted.at(-1);
+    return {value:a[1]+10*Math.log10(x/a[0]),exact:false};
+  }
+  const i = sorted.findIndex(a => a[0]>x), a = sorted[i-1], b = sorted[i];
+  const t = Math.log(x/a[0])/Math.log(b[0]/a[0]);
+  return {value:a[1]+t*(b[1]-a[1]),exact:false};
+}
+function loraToa(sf,bw,cr,ldro,bytes,preamble=sf<=6?12:8) {
+  const numerator = Math.max(0,8*bytes+16-4*sf+(sf<=6?0:8)+20);
+  const symbols = preamble+(sf<=6?6.25:4.25)+8+Math.ceil(numerator/(4*(sf-2*Number(ldro))))*cr;
+  return symbols*2**sf/bw;
+}
+function addLora(chip,band,bandwidths,sensitivity) {
+  for (const bw of bandwidths) for (let sf=5;sf<=12;sf++) {
+    const anchor = sensitivity(bw,sf);
+    const sx128Compatible=chip==="LR2021"&&band==="wide"&&[203.125,406.25,812.5].includes(bw);
+    const auto=chip==="SX1280"?sf>=11:2**sf/bw>=16||(sx128Compatible&&sf>=11);
+    const preset=meshPresets.find(row=>row[1]===sf&&row[band==="sub"?2:3]===bw);
+    for (const ldro of chip==="SX1280"?[auto]:[false,true]) for (const cr of [5,6,7,8]) {
+      add({familyId:"lora-"+band,chip,sf,bw,cr,ldro,auto,rate:(sf-2*Number(ldro))*bw*1000/2**sf*4/cr,
+        sens:anchor.value, measured:anchor.exact&&cr===5&&ldro===auto, min:1,max:255,
+        setting:"SF"+sf+" · "+Number(bw.toFixed(3))+" kHz · 4/"+cr+" · LDRO "+(ldro?"on":"off")+(chip==="SX1280"?" (auto)":""),
+        source:anchor.source, group:"4/"+cr+" / "+(ldro?"LDRO on":"LDRO off"),
+        preset:preset&&preset[4]===cr&&ldro===auto?preset[0]:null,
+        toa:n=>loraToa(sf,bw,cr,ldro,n)});
+    }
+  }
+}
+addLora("SX1262","sub",[7.8125,10.4166667,15.625,20.8333333,31.25,41.6666667,62.5,125,250,500],(bw,sf)=>{
+  const anchors = Object.entries(sx126Lora).map(([b,v])=>[+b,v[0]+(sf-7)*(v[1]-v[0])/5]);
+  const a=logEstimate(anchors,bw);
+  return {value:a.value,exact:a.exact&&(sf===7||sf===12),source:"SX1261/2 Rev 2.2 receiver specifications; SF/BW interpolation where needed"};
+});
+for (const [band,table] of [["sub",lrSensitivity.SUB],["wide",lrSensitivity["2G4"]]]) {
+  addLora("LR2021",band,lrBandwidths,(bw,sf)=>{
+    const a=logEstimate(Object.entries(table).map(([b,v])=>[lrBwMap[b]||+b,v[sf-5]]),bw);
+    return {...a,source:"LR20xx Rev 2.2 Table "+(band==="sub"?"3-17":"3-18")+"; log-BW estimate where needed"};
+  });
+}
+addLora("SX1280","wide",Object.keys(sx128Lora).map(Number).sort((a,b)=>a-b),(bw,sf)=>({
+  value:sx128Lora[bw][sf-5],exact:true,source:"SX1280/1 Rev 3.3 Table 6-1 (low-power RX)"
+}));
+function flrcToa(raw,cr,n) {
+  const ratio=crRatios[cr], tail=cr===0||cr===1?6:0;
+  return (32+21+32+16+Math.ceil((8*n+16+tail)/ratio))/raw;
+}
+function addFlrc(chip,band,raw,bw,cr,sens,measured,source) {
+  add({familyId:"flrc-"+band,chip,raw,bw,cr,rate:raw*1000*crRatios[cr],sens,measured,source,
+    min:6,max:chip==="SX1280"?127:511,group:"CR "+cr,setting:raw+" kbps raw · "+bw+" kHz · CR "+cr+" ("+crNames[cr]+")",
+    toa:n=>flrcToa(raw,cr,n)});
+}
+for (const [raw,bw,sub,wide] of ratePairs) {
+  const ref=sxFlrc.reduce((a,b)=>Math.abs(a[0]-raw)<Math.abs(b[0]-raw)?a:b);
+  const offsets=[ref[2]-ref[3],0,ref[4]-ref[3],(ref[2]-ref[3])/3];
+  for (const [band,base] of [["sub",sub],["wide",wide]]) for(let cr=0;cr<4;cr++) {
+    addFlrc("LR2021",band,raw,bw,cr,base+offsets[cr],cr===1,
+      "LR20xx Rev 2.2 Tables 3-12/13"+(cr===1?"":"; CR offset estimated from SX1280 Table 6-5"));
+  }
+}
+for(const [raw,bw,...sens] of sxFlrc) for(let cr=0;cr<3;cr++)
+  addFlrc("SX1280","wide",raw,bw,cr,sens[cr],true,"SX1280/1 Rev 3.3 Table 6-5");
+const sampleRates = [...new Set([0.5,2000,...lrFsk.map(a=>a[0]),...Array.from({length:96},(_,i)=>Number((0.5*4000**(i/95)).toPrecision(5)))])].sort((a,b)=>a-b);
+function addFsk(chip,band,raw,bw,sens,measured,source) {
+  add({familyId:"fsk-"+band,chip,raw,bw,rate:raw*1000,sens,measured,source,group:"Uncoded",min:0,
+    max:255,setting:Number(raw.toPrecision(5))+" kbps · "+(bw?bw+" kHz RX BW":"continuous rate model"),
+    toa:(n,framing)=>(32+32+16+8*n+(chip==="SX1280"?9:framing))/raw});
+}
+const wideAnchors = [...new Set(sxFsk.map(a=>a[0]))].map(r=>[r,Math.min(...sxFsk.filter(a=>a[0]===r).map(a=>a[2]))]);
+for(const raw of sampleRates) {
+  const a=logEstimate(lrFsk,raw), b=logEstimate(wideAnchors,raw);
+  addFsk("LR2021","sub",raw,null,a.value,a.exact,"LR20xx Rev 2.2 Table 3-14 (FSK BER; log-rate model for other rates)");
+  addFsk("LR2021","wide",raw,null,b.value,false,"SX1280 Table 6-7 sensitivity trend, projected onto LR2021 rate range");
+}
+for(const [raw,bw,sens] of sxFsk) addFsk("SX1280","wide",raw,bw,sens,true,"SX1280/1 Rev 3.3 Table 6-7");
+for(const [chip,sens,source] of [
+  ["LR2021",[-106.5,-103,-100,-97],"LR20xx Rev 2.2 Table 3-15 (30.8% PER)"],
+  ["ESP32-C5",[-106,-102.5,-98.5,-95.5],"ESP32-C5 datasheet Tables 6-18–6-21 (30.8% PER)"]
+]){
+  for(const [i,[name,rate,s]] of [["LE Coded S=8",125000,8],["LE Coded S=2",500000,2],["LE 1M",1000000,0],["LE 2M",2000000,0]].entries()){
+    add({familyId:s?"ble-coded":"ble",chip,rate,sens:sens[i],measured:true,source,
+      max:255,min:0,group:name,setting:name,toa:n=>s?(376+(16+8*n+24+3)*s)/1000:((rate===2000000?16:8)+32+16+8*n+24)/rate*1000});
+  }
+}
+for(const [chip,sens,source,txNote] of [
+  ["LR2021",-103,"LR20xx Rev 2.2 Table 3-16 (1% PER, 20-byte test payload)",""],
+  ["EFR32MG24",-105.4,"EFR32MG24 datasheet §4.9.2.2 (1% PER, 20-byte test packet)","Device TX power up to 19.5 dBm."],
+  ["ESP32-C5",-104,"ESP32-C5 datasheet Table 6-22 (1% PER)",""]
+]){
+  add({familyId:"zigbee",chip,rate:250000,sens,measured:true,source,txNote,
+    min:0,max:125,group:"O-QPSK DSSS",setting:"250 kbps · 2 Mcps · O-QPSK DSSS",
+    toa:n=>8*(8+n)/250});
+}
+for(const [raw,freq,chipRate,sens,tx] of [[20,"868.3 MHz",300,-110,6],[40,"915 MHz band",600,-108,10]]){
+  add({familyId:"zigbee-sub",chip:"AT86RF212B",rate:raw*1000,sens,measured:true,
+    source:"AT86RF212B datasheet §12.7 (1% PER, 20-byte PSDU)",
+    txNote:"Recommended "+(raw===20?"868 MHz":"915 MHz band")+" TX mapping up to "+tx+" dBm.",
+    min:0,max:125,group:"BPSK DSSS",setting:freq+" · "+raw+" kbps · "+chipRate+" kcps · BPSK DSSS",
+    toa:n=>8*(8+n)/raw});
+}
+for(const [raw,region,dev,sens] of [[100,"Europe",25,-104],[500,"North America",190,-94]]){
+  add({familyId:"zigbee-sub",chip:"CC1352P",rate:raw*1000,sens,measured:true,
+    source:"CC1352P datasheet sub-GHz receiver characteristics (1% PER, 127-byte test payload); Zigbee R23 D.14",
+    txNote:"Device TX power up to 20 dBm.",
+    min:0,max:125,group:"Regional GFSK",setting:region+" · "+raw+" kbps · ±"+dev+" kHz · uncoded GFSK",
+    toa:n=>8*(14+n)/raw});
+}
+// Published ESP32-C5 sensitivity tables, indexed by MCS (one spatial stream).
+const wifiSensitivity = {
+  wide:{
+    b:[-100.5,-97.5,-94.5,-90],
+    legacy:[-95,-94,-93,-91,-87,-84,-80,-78],
+    HT20:[-95,-93,-90,-86.5,-83.5,-79,-77.5,-76.5],
+    HT40:[-92,-89,-86.5,-83.5,-80,-76.5,-74.5,-73.5],
+    HE20:[-94,-91,-88.5,-86,-82.5,-78.5,-77,-76,-71,-70]
+  },
+  high:{
+    legacy:[-94,-93,-92,-90,-87,-83,-78.5,-77],
+    HT20:[-94,-92,-89,-86,-82.5,-78.5,-77,-75.5],
+    HT40:[-91.5,-89,-86.5,-83,-80,-76,-74.5,-72.5],
+    VHT20:[-94,-92,-89.5,-86,-83,-78.5,-77,-75.5],
+    HE20:[-94,-91,-88,-85,-82,-78,-76.5,-75]
+  }
+};
+const mcsInfo=[
+  ["BPSK","1/2",0.5],["QPSK","1/2",1],["QPSK","3/4",1.5],["16-QAM","1/2",2],
+  ["16-QAM","3/4",3],["64-QAM","2/3",4],["64-QAM","3/4",4.5],["64-QAM","5/6",5],
+  ["256-QAM","3/4",6],["256-QAM","5/6",20/3]
+];
+const wifiSingleFrameMax=2342; // 2346-octet conventional MPDU, less its four-byte FCS.
+function addWifi(band,rate,sens,setting,group,toa,protocol){
+  add({familyId:"wifi-"+band,chip:"ESP32-C5",rate,sens,measured:true,min:0,max:wifiSingleFrameMax,
+    setting,group,toa,source:"ESP32-C5 datasheet v1.5 Table "+(band==="wide"?"6-4":"6-10")+" ("+(protocol==="b"?"8%":"10%")+" PER); published rate sensitivity shared across modeled guard intervals or preambles."});
+}
+for(const [band,table] of Object.entries(wifiSensitivity)){
+  const extension=band==="wide"?6:0;
+  if(table.b){
+    for(const [index,rate] of [1,2,5.5,11].entries()){
+      for(const preamble of rate===1?[192]:[192,96]){
+        addWifi(band,rate*1e6,table.b[index],
+          "802.11b · "+rate+" Mbps · "+(preamble===192?"long":"short")+" preamble",
+          "802.11b / "+(preamble===192?"long":"short"),n=>(preamble+Math.ceil(8*(n+4)/rate))/1000,"b");
+      }
+    }
+  }
+  for(const [index,rate] of [6,9,12,18,24,36,48,54].entries()){
+    const protocol=band==="wide"?"g":"a";
+    addWifi(band,rate*1e6,table.legacy[index],"802.11"+protocol+" · "+rate+" Mbps OFDM","802.11"+protocol,
+      n=>(20+4*Math.ceil((16+8*(n+4)+6)/(4*rate))+extension)/1000,protocol);
+  }
+  for(const key of ["HT20","HT40","VHT20","HE20"]){
+    if(!table[key])continue;
+    const he=key.startsWith("HE"),vht=key.startsWith("VHT"),ht40=key==="HT40";
+    const protocol=he?"ax":vht?"ac":"n", carriers=he?234:ht40?108:52;
+    const intervals=he?[0.8,1.6,3.2]:[0.8,0.4];
+    for(const [mcs,sens] of table[key].entries())for(const gi of intervals){
+      const [mod,cr,factor]=mcsInfo[mcs], bits=carriers*factor;
+      const symbol=(he?12.8:3.2)+gi;
+      const preamble=he?(gi===0.8?43.2:gi===1.6?44:52):vht?40:36;
+      const psdu=n=>(vht||he)?4*Math.ceil((n+8)/4):n+4;
+      const toa=n=>(preamble+symbol*Math.ceil((16+8*psdu(n)+6)/bits)+extension)/1000;
+      addWifi(band,bits/symbol*1e6,sens,
+        "802.11"+protocol+" · "+key+" · MCS"+mcs+" "+mod+" "+cr+" · GI "+gi+" µs",key+" / GI "+gi+" µs",toa,protocol);
+    }
+  }
+}
+// MM6108-MF08651-US module data sheet v102, 10% PER, 1000-byte packets.
+const halowSensitivity=[
+  [1,24,[-105,-102,-99,-96,-93,-89,-88,-87]],
+  [2,52,[-103,-100,-97,-94,-90,-87,-85,-84]],
+  [4,108,[-101,-97,-95,-91,-88,-84,-83,-81]],
+  [8,234,[-97,-93,-91,-88,-85,-80,-79,-77]]
+];
+function addHalow(bw,carriers,mcs,sens,gi){
+  const [mod,cr,factor]=mcs===10?["BPSK","1/2 × 2",0.25]:mcsInfo[mcs];
+  const symbol=32+gi,bits=carriers*factor,preamble=bw===1?560:240;
+  // Unaggregated S1G LENGTH is limited to 511 PSDU octets. With a one-MPDU
+  // aggregate, LENGTH counts up to 511 data symbols; the delimiter and padding consume capacity.
+  const aggregateMax=Math.min(wifiSingleFrameMax,4*Math.floor((511*bits-14)/32)-8);
+  const max=Math.max(507,aggregateMax);
+  const toa=n=>{
+    const aggregate=n>507&&aggregateMax>507;
+    const psdu=aggregate?4*Math.ceil((n+8)/4):n+4;
+    return (preamble+symbol*Math.ceil((8*psdu+14)/bits))/1000;
+  };
+  add({familyId:"halow",chip:"MM6108",rate:bits/symbol*1e6,sens,measured:true,min:0,max,
+    setting:"802.11ah · "+bw+" MHz · MCS"+mcs+" "+mod+" "+cr+" · GI "+gi+" µs",group:bw+" MHz / GI "+gi+" µs",
+    source:"Morse Micro MM6108-MF08651-US data sheet v102 Table 9 (10% PER, 1000-byte test packets); sensitivity shared across guard intervals.",
+    toa});
+}
+for(const [bw,carriers,sens] of halowSensitivity)for(const gi of [8,4]){
+  for(const [mcs,value] of sens.entries())addHalow(bw,carriers,mcs,value,gi);
+  if(bw===1)addHalow(bw,carriers,10,-107,gi);
+}
+
+const $=id=>document.getElementById(id);
+const familyButtons=new Map(), enabled=new Set(families.map(f=>f.id));
+const canvas=$("chart"), ctx=canvas.getContext("2d");
+const dimensions={rate:{name:"Effective PHY bit rate",log:true,limits:[5,2e8]},budget:{name:"Link budget (dB)",log:false,limits:[70,190]},air:{name:"Time on air",log:true,limits:[0.01,300000]}};
+const chartSpecs={rateBudget:["rate","budget"],airBudget:["air","budget"],rateAir:["rate","air"]};
+let chart="rateBudget", view="overview", details={}, visible=[], plotted=[], screen=[], selectedId="", hoverId="", domain;
+let size={w:0,h:0}, lastSignature="";
+const cloudCache=new Map();
+const axisModes={overview:{},detail:{}};
+const detailLogFloor={};
+let plotArea=null, zoomMode=false, zoomDrag=null, suppressClick=false;
+function numberInput(id,fallback) {
+  const el=$(id), value=el.valueAsNumber;
+  return Number.isFinite(value)?Math.min(+el.max,Math.max(+el.min,value)):fallback;
+}
+function payload() { return Math.round(numberInput("payload",32)); }
+function formatRate(n) { return n>=1e6?Number((n/1e6).toPrecision(4))+" Mbps":n>=1000?Number((n/1000).toPrecision(4))+" kbps":Number(n.toPrecision(4))+" bps"; }
+function formatAir(n) {
+  if(n>=3600000)return Number((n/3600000).toPrecision(4))+" h";
+  if(n>=60000)return Number((n/60000).toPrecision(4))+" min";
+  if(n>=1000)return Number((n/1000).toPrecision(4))+" s";
+  return n<1?Number((n*1000).toPrecision(4))+" µs":Number(n.toPrecision(4))+" ms";
+}
+function txThreshold() {return numberInput("tx-threshold",1000);}
+function payloadStatus(p) {return p.oversize?"Above maximum":p.short?"Below minimum":"Within limits";}
+function db(n) { return n.toFixed(1)+" dB"; }
+function pretty(n,key) { return key==="rate"?formatRate(n):key==="air"?formatAir(n):db(n); }
+function airTick(n) {return n>=1000?Number((n/1000).toPrecision(4))+" s":formatAir(n);}
+function describe(p) { return (p.preset?"Meshtastic "+p.preset+" · ":"")+p.family.name+" · "+p.chip+" · "+p.setting; }
+function maxFor(p,framing=Number($("fsk-framing").value)) {
+  return p.familyId.startsWith("fsk-")&&p.chip==="LR2021"?(framing===0?65535:framing===16?32767:255):p.max;
+}
+function updatePayloadRange(reset=false) {
+  const slider=$("payload-range"),n=payload();
+  const packetMax=Math.max(255,...config.map(p=>maxFor(p)));
+  let max=Math.max(packetMax,reset?0:Number(slider.max));
+  if(n>max)max=Math.min(Number($("payload").max),2**Math.ceil(Math.log2(n+1))-1);
+  slider.max=max;
+  slider.value=n;
+  $("payload-max").textContent=max.toLocaleString()+" B";
+  $("fsk-max").textContent=maxFor(config.find(p=>p.familyId==="fsk-sub"&&p.chip==="LR2021")).toLocaleString();
+}
+function currentSettings() {
+  const bytes=payload(), framing=Number($("fsk-framing").value), 
+    powers={sub:numberInput("sub-power",22),wide:numberInput("wide-power",12),high:numberInput("high-power",18)},
+    gain=numberInput("gain",0), lcr=$("lora-cr").value,
+    ld=$("ldro").value, fcr=$("flrc-cr").value;
+  return config.filter(p=>{
+    if(!enabled.has(p.familyId)||(isPressed("published")&&!p.measured)||($("chip").value!=="all"&&p.chip!==$("chip").value))return false;
+    if(p.familyId.startsWith("lora")) {
+      return (lcr==="all"||p.cr===+lcr)&&(ld==="all"||(ld==="auto"?p.ldro===p.auto:p.ldro===(ld==="on")));
+    }
+    return !p.familyId.startsWith("flrc")||fcr==="all"||p.cr===+fcr;
+  }).map(p=>{
+    const max=maxFor(p,framing), air=p.toa(bytes,framing);
+    return {...p,limit:max,bytes,air,budget:powers[p.family.band]+gain-p.sens,short:bytes<p.min,oversize:bytes>max};
+  });
+}
+function color(f) { return document.documentElement.dataset.theme==="dark"?f.dark:f.color; }
+function isPressed(id) {return $(id).getAttribute("aria-pressed")==="true";}
+function setPressed(button,active) {
+  button.classList.toggle("selected",active);
+  button.setAttribute("aria-pressed",String(active));
+}
+function setFamilies(ids) {
+  enabled.clear(); ids.forEach(id=>enabled.add(id));
+  for(const f of families) familyButtons.get(f.id).setAttribute("aria-pressed",String(enabled.has(f.id)));
+  refresh();
+}
+for(const f of families) {
+  const btn=document.createElement("button");
+  btn.className="method";
+  btn.type="button";
+  btn.setAttribute("aria-pressed","true");
+  btn.innerHTML='<span class="swatch" aria-hidden="true"></span>'+f.name+'<span class="method-percent">—</span>';
+  btn.style.setProperty("--color",color(f));
+  btn.addEventListener("click",()=>{
+    const next=new Set(enabled);
+    if(next.has(f.id))next.delete(f.id); else next.add(f.id);
+    setFamilies(next);
+  });
+  familyButtons.set(f.id,btn); $("methods").append(btn);
+}
+for(const id of ["points","envelopes","split","published","presets"]){
+  $(id).addEventListener("click",()=>{
+    setPressed($(id),!isPressed(id));
+    if(id==="published")refresh();
+    else render();
+  });
+}
+$("all").onclick=()=>setFamilies(families.map(f=>f.id));
+$("none").onclick=()=>setFamilies([]);
+$("sub-only").onclick=()=>setFamilies(families.filter(f=>f.band==="sub").map(f=>f.id));
+$("wide-only").onclick=()=>setFamilies(families.filter(f=>f.band==="wide").map(f=>f.id));
+$("high-only").onclick=()=>setFamilies(families.filter(f=>f.band==="high").map(f=>f.id));
+for(const id of ["sub-power","wide-power","high-power","gain","chip","lora-cr","ldro","flrc-cr","tx-threshold"]) $(id).addEventListener("input",refresh);
+$("fsk-framing").addEventListener("change",()=>{updatePayloadRange(true);refresh();});
+$("payload").addEventListener("input",()=>{if($("payload").value!==""){updatePayloadRange();refresh();}});
+$("payload").addEventListener("change",()=>{$("payload").value=payload();updatePayloadRange();refresh();});
+$("payload-range").addEventListener("input",()=>{$("payload").value=$("payload-range").value;refresh();});
+for(const btn of $("charts").querySelectorAll("button")) btn.onclick=()=>{
+  chart=btn.dataset.chart;
+  setZoomMode(false);
+  for(const b of $("charts").querySelectorAll("button"))setPressed(b,b===btn);
+  if(view==="detail"&&!details[chart]) fitDetail();
+  refresh();
+};
+function setView(next) {
+  view=next;
+  setZoomMode(false);
+  setPressed($("overview"),view==="overview");setPressed($("detail"),view==="detail");
+  if(view==="detail"&&!details[chart])fitDetail();
+  refresh();
+}
+$("overview").onclick=()=>setView("overview");
+$("detail").onclick=()=>setView("detail");
+$("fit").onclick=()=>{
+  preserveScalesForDetail();
+  fitDetail();
+  setView("detail");
+};
+function logScale(key,mode=view) {
+  return dimensions[key].log&&(axisModes[mode][chart]?.[key]??(mode==="overview"));
+}
+function preserveScalesForDetail() {
+  axisModes.detail[chart]=Object.fromEntries(chartSpecs[chart].map(key=>[key,logScale(key)]));
+}
+function transform(key,value,mode=view) {return logScale(key,mode)?Math.log10(value):value;}
+function inverse(key,value,mode=view) {return logScale(key,mode)?10**value:value;}
+function fullDomain(mode=view) {
+  return chartSpecs[chart].map(k=>{
+    const [low,high]=dimensions[k].limits;
+    return [transform(k,dimensions[k].log&&!logScale(k,mode)?0:low,mode),transform(k,high,mode)];
+  });
+}
+function fitDetail() {
+  const points=currentSettings();
+  if(!points.length){delete details[chart];return;}
+  delete detailLogFloor[chart];
+  details[chart]=chartSpecs[chart].map(key=>{
+    const logarithmic=logScale(key,"detail");
+    const vals=points.map(p=>transform(key,p[key],"detail")),min=Math.min(...vals),max=Math.max(...vals);
+    const span=max-min;
+    const pad=span>0?Math.max(span*.08,Math.max(1,Math.abs(min),Math.abs(max))*Number.EPSILON*64):
+      logarithmic?.2:key==="budget"?2.5:Math.max(Math.abs(max)*.05,Number.EPSILON*64);
+    const low=inverse(key,min-pad,"detail"),high=inverse(key,max+pad,"detail");
+    return [dimensions[key].log?Math.max(0,low):low,high];
+  });
+}
+function currentDomain() {
+  if(view!=="detail"||!details[chart])return fullDomain();
+  return chartSpecs[chart].map((key,i)=>{
+    const [low,high]=details[chart][i];
+    const positive=logScale(key)&&low<=0?(detailLogFloor[chart]?.[key]??Math.min(dimensions[key].limits[0],high/100)):low;
+    return [transform(key,positive),transform(key,high)];
+  });
+}
+function changeScale(index,value) {
+  const key=chartSpecs[chart][index];
+  if(!dimensions[key].log)return;
+  const modes=axisModes[view][chart]??={};
+  modes[key]=value==="log";
+  if(view==="detail"&&value==="log"&&details[chart]?.[index][0]===0){
+    const high=details[chart][index][1];
+    const positive=visible.filter(p=>p[key]>0&&p[key]<=high).map(p=>p[key]);
+    const floor=detailLogFloor[chart]??={};
+    if(!Object.hasOwn(floor,key))floor[key]=positive.length?Math.min(...positive)*0.8:Math.min(dimensions[key].limits[0],high/100);
+  }
+  setZoomMode(false);
+  refresh();
+}
+for(const [i,id] of ["x-scale","y-scale"].entries()){
+  for(const button of $(id).querySelectorAll("button")){
+    button.addEventListener("click",()=>changeScale(i,button.dataset.scale));
+  }
+}
+function updateAxisControls() {
+  for(const [i,id] of ["x-scale","y-scale"].entries()){
+    const key=chartSpecs[chart][i];
+    for(const button of $(id).querySelectorAll("button")){
+      const logarithmic=button.dataset.scale==="log";
+      button.disabled=logarithmic&&!dimensions[key].log;
+      setPressed(button,logarithmic===logScale(key));
+    }
+  }
+}
+function setZoomMode(on) {
+  zoomMode=on;zoomDrag=null;
+  setPressed($("zoom-region"),on);
+  canvas.classList.toggle("zoom-mode",on);
+  $("zoom-hint").hidden=!on;
+}
+$("zoom-region").onclick=()=>{setZoomMode(!zoomMode);render();};
+function refresh() {
+  cloudCache.clear();
+  visible=currentSettings();
+  plotted=visible;
+  if(!plotted.some(p=>p.id===selectedId))selectedId="";
+  if(!plotted.some(p=>p.id===hoverId))hoverId="";
+  const signature=plotted.map(p=>p.id).join(",");
+  if(signature!==lastSignature) {
+    const options=[new Option("Choose a point",""),...plotted.map(p=>new Option(describe(p),p.id))];
+    $("inspect").replaceChildren(...options);
+    lastSignature=signature;
+  }
+  $("inspect").value=selectedId;
+  domain=currentDomain();
+  updateAxisControls();
+  updateInspector(visible.find(p=>p.id===selectedId));
+  updateThresholdSummary();
+  render();
+}
+function updateThresholdSummary() {
+  const threshold=txThreshold();
+  function fraction(settings) {
+    const count=settings.filter(p=>p.air>threshold).length;
+    return {count,percent:settings.length?Math.round(100*count/settings.length)+"%":"—"};
+  }
+  for(const f of families){
+    const settings=visible.filter(p=>p.familyId===f.id);
+    const {count,percent}=fraction(settings);
+    const btn=familyButtons.get(f.id);
+    btn.querySelector(".method-percent").textContent=percent;
+    const limits=[...new Set(settings.map(p=>p.limit))].sort((a,b)=>a-b);
+    const oversize=settings.filter(p=>p.oversize).length;
+    btn.title=settings.length?count+" of "+settings.length+" configurations exceed "+formatAir(threshold)+
+      " · Maximum payload"+(limits.length>1?"s ":" ")+limits.map(n=>n.toLocaleString()+" B").join(", ")+
+      (oversize?" · "+oversize+" exceed their payload limit":""):"No selected configurations";
+    btn.setAttribute("aria-label",f.name+", "+btn.title);
+  }
+  const {count,percent}=fraction(visible);
+  $("threshold-summary").textContent=visible.length?percent+" of selected settings ("+count.toLocaleString()+" / "+visible.length.toLocaleString()+") exceed "+formatAir(threshold)+".":"No selected settings.";
+}
+function cloudContours(points,area,radius){
+  // Rasterize a buffered union in screen coordinates, then smooth its contour.
+  const step=4,buffer=radius+step*3,cutoff=radius+step*2;
+  const local=points.filter(p=>p.x>=area.left-cutoff&&p.x<=area.right+cutoff&&p.y>=area.top-cutoff&&p.y<=area.bottom+cutoff);
+  if(!local.length)return [];
+  const left=Math.floor(Math.min(...local.map(p=>p.x))/step)*step-buffer;
+  const top=Math.floor(Math.min(...local.map(p=>p.y))/step)*step-buffer;
+  const width=Math.ceil((Math.max(...local.map(p=>p.x))+buffer-left)/step)+1;
+  const height=Math.ceil((Math.max(...local.map(p=>p.y))+buffer-top)/step)+1;
+  const field=new Float32Array(width*height);
+  const sigma=radius/1.7, divisor=2*sigma*sigma;
+  for(const p of local){
+    const px=(p.x-left)/step,py=(p.y-top)/step,reach=cutoff/step;
+    for(let y=Math.max(0,Math.floor(py-reach));y<=Math.min(height-1,Math.ceil(py+reach));y++){
+      for(let x=Math.max(0,Math.floor(px-reach));x<=Math.min(width-1,Math.ceil(px+reach));x++){
+        const d2=((x-px)**2+(y-py)**2)*step*step;
+        if(d2>cutoff*cutoff)continue;
+        const i=y*width+x;
+        field[i]=Math.max(field[i],Math.exp(-d2/divisor));
+      }
+    }
+  }
+  const smooth=new Float32Array(field.length);
+  for(let y=1;y<height-1;y++)for(let x=1;x<width-1;x++){
+    const i=y*width+x;
+    smooth[i]=(field[i]*4+2*(field[i-1]+field[i+1]+field[i-width]+field[i+width])
+      +field[i-width-1]+field[i-width+1]+field[i+width-1]+field[i+width+1])/16;
+  }
+  const level=0.22,vertices=new Map(),links=new Map();
+  const cases=[[],[[3,0]],[[0,1]],[[3,1]],[[1,2]],null,[[0,2]],[[3,2]],
+    [[2,3]],[[0,2]],null,[[1,2]],[[1,3]],[[0,1]],[[0,3]],[]];
+  for(let y=0;y<height-1;y++)for(let x=0;x<width-1;x++){
+    const i=y*width+x,values=[smooth[i],smooth[i+1],smooth[i+width+1],smooth[i+width]];
+    const mask=values.reduce((m,v,j)=>m|((v>=level?1:0)<<j),0);
+    if(mask===0||mask===15)continue;
+    let segments=cases[mask];
+    if(mask===5||mask===10){
+      const center=values.reduce((sum,v)=>sum+v,0)/4>=level;
+      segments=(mask===5)===center?[[0,1],[2,3]]:[[3,0],[1,2]];
+    }
+    const edges=[
+      ["h"+i,x,y,1,0,values[0],values[1]],
+      ["v"+(i+1),x+1,y,0,1,values[1],values[2]],
+      ["h"+(i+width),x,y+1,1,0,values[3],values[2]],
+      ["v"+i,x,y,0,1,values[0],values[3]]
+    ];
+    for(const [a,b] of segments){
+      const keys=[];
+      for(const k of [a,b]){
+        const [key,gx,gy,dx,dy,v0,v1]=edges[k];
+        if(!vertices.has(key)){
+          const t=v0===v1?0.5:(level-v0)/(v1-v0);
+          vertices.set(key,{x:left+(gx+dx*t)*step,y:top+(gy+dy*t)*step});
+        }
+        if(!links.has(key))links.set(key,[]);
+        keys.push(key);
+      }
+      links.get(keys[0]).push(keys[1]);links.get(keys[1]).push(keys[0]);
+    }
+  }
+  const visited=new Set(),contours=[];
+  for(const first of links.keys()){
+    if(visited.has(first))continue;
+    let current=first,previous=null;
+    const boundary=[];
+    while(current!==undefined&&!visited.has(current)){
+      visited.add(current);boundary.push(vertices.get(current));
+      const next=links.get(current).find(key=>key!==previous);
+      previous=current;current=next;
+    }
+    if(current===first&&boundary.length>=3)contours.push(boundary);
+  }
+  return contours;
+}
+function drawCloud(key,group,area,extrapolated){
+  const shade=color(group[0].p.family);
+  const radius=Math.max(12,Math.min(22,(area.bottom-area.top)*0.045));
+  if(!cloudCache.has(key))cloudCache.set(key,cloudContours(group,area,radius));
+  const contours=cloudCache.get(key);
+  if(!contours.length)return;
+  ctx.beginPath();
+  for(const path of contours){
+    const first=path[0],last=path.at(-1);
+    ctx.moveTo((first.x+last.x)/2,(first.y+last.y)/2);
+    for(let i=0;i<path.length;i++){
+      const p=path[i],q=path[(i+1)%path.length];
+      ctx.quadraticCurveTo(p.x,p.y,(p.x+q.x)/2,(p.y+q.y)/2);
+    }
+    ctx.closePath();
+  }
+  if(!extrapolated){
+    ctx.fillStyle=shade+"24";
+    ctx.fill("evenodd");
+  }
+  ctx.setLineDash(extrapolated?[6,4]:[]);
+  ctx.strokeStyle=shade+(extrapolated?"b8":"4d");ctx.lineWidth=extrapolated?1.6:1;
+  ctx.stroke();
+  ctx.setLineDash([]);
+}
+function drawPresetMarkers(markers,panel,text){
+  ctx.save();
+  ctx.font="600 10px Segoe UI, Helvetica, Arial, sans-serif";
+  const groups=new Map(),placed=[];
+  for(const q of markers){
+    const shade=color(q.p.family);
+    ctx.beginPath();
+    ctx.moveTo(q.x,q.y-6);ctx.lineTo(q.x+6,q.y);ctx.lineTo(q.x,q.y+6);ctx.lineTo(q.x-6,q.y);ctx.closePath();
+    ctx.fillStyle=panel;ctx.fill();
+    ctx.strokeStyle=text;ctx.lineWidth=1.7;ctx.stroke();
+    ctx.beginPath();ctx.arc(q.x,q.y,2,0,Math.PI*2);ctx.fillStyle=shade;ctx.fill();
+    const key=q.p.preset+" / "+q.p.family.band;
+    if(!groups.has(key))groups.set(key,q);
+  }
+  ctx.textBaseline="middle";ctx.textAlign="left";
+  for(const q of groups.values()){
+    const label=q.p.preset+(q.p.family.band==="wide"?" · 2.4":"");
+    const width=ctx.measureText(label).width+8,height=15;
+    for(const [dx,dy] of [[10,-height-4],[10,6],[-width-10,-height-4],[-width-10,6],[10,-height*2-8],[-width-10,-height*2-8]]){
+      const x=q.x+dx,y=q.y+dy;
+      if(x<plotArea.left||x+width>plotArea.right||y<plotArea.top||y+height>plotArea.bottom)continue;
+      if(placed.some(b=>x<b.x+b.width+3&&x+width+3>b.x&&y<b.y+b.height+3&&y+height+3>b.y))continue;
+      if(markers.some(m=>m.x>=x-5&&m.x<=x+width+5&&m.y>=y-5&&m.y<=y+height+5))continue;
+      placed.push({x,y,width,height});
+      ctx.beginPath();ctx.moveTo(q.x,q.y);ctx.lineTo(dx>0?x:x+width,y+height/2);
+      ctx.strokeStyle=color(q.p.family);ctx.lineWidth=.8;ctx.stroke();
+      ctx.fillStyle=panel;ctx.fillRect(x,y,width,height);
+      ctx.fillStyle=text;ctx.fillText(label,x+4,y+height/2);
+      break;
+    }
+  }
+  ctx.restore();
+}
+function linearTickLabels(key,range,step) {
+  const magnitude=Math.max(...range.map(Math.abs));
+  let divisor=1,unit="";
+  if(key==="rate"){
+    [divisor,unit]=magnitude>=1e6?[1e6,"Mbps"]:magnitude>=1000?[1000,"kbps"]:[1,"bps"];
+  }else if(key==="air"){
+    [divisor,unit]=magnitude>=1000?[1000,"s"]:magnitude>=1?[1,"ms"]:[0.001,"µs"];
+  }
+  const digits=Math.max(0,Math.min(15,Math.ceil(-Math.log10(step/divisor)-1e-9)));
+  const formatter=new Intl.NumberFormat("en-GB",{maximumFractionDigits:digits});
+  return n=>formatter.format(n/divisor)+(unit?" "+unit:"");
+}
+function ticks(key,range,pixels) {
+  const [min,max]=range, span=max-min, out=[];
+  if(logScale(key)) {
+    const multipliers=span<2.2?[1,2,5]:[1];
+    for(let e=Math.floor(min);e<=Math.ceil(max);e++)for(const m of multipliers){
+      const val=m*10**e,t=transform(key,val);
+      if(t>=min-1e-9&&t<=max+1e-9)out.push([t,key==="rate"?formatRate(val):airTick(val)]);
+    }
+  } else {
+    const count=Math.max(3,Math.floor(pixels/62));
+    const rough=span/count,scale=10**Math.floor(Math.log10(rough));
+    const step=[1,2,5,10].map(n=>n*scale).find(n=>n>=rough)??rough;
+    const label=linearTickLabels(key,range,step);
+    const first=Math.ceil(min/step-1e-10)*step;
+    for(let i=0;i<=count+2;i++){
+      const n=first+i*step;
+      if(n>max+step*1e-8)break;
+      out.push([n,label(n)]);
+    }
+  }
+  if(out.length<2){
+    const values=[min,min+span/2,max],physical=values.map(t=>inverse(key,t));
+    const label=linearTickLabels(key,[physical[0],physical[2]],(physical[2]-physical[0])/2);
+    return values.map((t,i)=>[t,label(physical[i])]);
+  }
+  return out;
+}
+function render() {
+  const w=canvas.clientWidth,h=canvas.clientHeight,dpr=window.devicePixelRatio||1;
+  if(!w||!h)return;
+  if(size.w!==w||size.h!==h||canvas.width!==Math.round(w*dpr)){
+    canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);size={w,h};cloudCache.clear();
+  }
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  const css=getComputedStyle(document.documentElement), muted=css.getPropertyValue("--muted").trim(),
+    border=css.getPropertyValue("--border").trim(), panel=css.getPropertyValue("--panel-bg").trim(), text=css.getPropertyValue("--text").trim();
+  ctx.clearRect(0,0,w,h);
+  ctx.fillStyle=panel;ctx.fillRect(0,0,w,h);
+  const [xkey,ykey]=chartSpecs[chart], [xr,yr]=domain;
+  const pad={l:w<500?82:90,r:w<500?12:20,t:18,b:65}, pw=w-pad.l-pad.r,ph=h-pad.t-pad.b;
+  plotArea={left:pad.l,right:w-pad.r,top:pad.t,bottom:pad.t+ph};
+  const sx=t=>pad.l+(t-xr[0])/(xr[1]-xr[0])*pw;
+  const sy=t=>pad.t+ph-(t-yr[0])/(yr[1]-yr[0])*ph;
+  const xTicks=ticks(xkey,xr,pw),yTicks=ticks(ykey,yr,ph);
+  ctx.font="12px Segoe UI, Helvetica, Arial, sans-serif";ctx.fillStyle=muted;ctx.strokeStyle=border;ctx.lineWidth=1;
+  ctx.textBaseline="top";ctx.textAlign="center";
+  let lastX=-Infinity;
+  for(const [t,label] of xTicks) {
+    const x=sx(t);
+    ctx.beginPath();ctx.moveTo(x,pad.t);ctx.lineTo(x,pad.t+ph);ctx.stroke();
+    const tw=ctx.measureText(label).width;
+    if(x-tw/2>lastX+5){ctx.fillText(label,x,pad.t+ph+8);lastX=x+tw/2;}
+  }
+  ctx.textAlign="right";ctx.textBaseline="middle";
+  let lastY=Infinity;
+  for(const [t,label] of yTicks) {
+    const y=sy(t);
+    ctx.beginPath();ctx.moveTo(pad.l,y);ctx.lineTo(w-pad.r,y);ctx.stroke();
+    if(lastY-y>=14){ctx.fillText(label,pad.l-8,y);lastY=y;}
+  }
+  ctx.strokeStyle=muted;ctx.strokeRect(pad.l,pad.t,pw,ph);
+  ctx.font="600 13px Segoe UI, Helvetica, Arial, sans-serif";ctx.fillStyle=text;ctx.textAlign="center";
+  ctx.fillText(dimensions[xkey].name+(dimensions[xkey].log?(logScale(xkey)?" (log scale)":" (linear scale)"):""),pad.l+pw/2,h-17);
+  ctx.save();ctx.translate(13,pad.t+ph/2);ctx.rotate(-Math.PI/2);
+  ctx.fillText(dimensions[ykey].name+(dimensions[ykey].log?(logScale(ykey)?" (log scale)":" (linear scale)"):""),0,0);ctx.restore();
+  const coords=plotted.map(p=>({p,x:sx(transform(xkey,p[xkey])),y:sy(transform(ykey,p[ykey]))}));
+  screen=coords.filter(q=>q.x>=pad.l&&q.x<=w-pad.r&&q.y>=pad.t&&q.y<=pad.t+ph);
+  ctx.save();ctx.beginPath();ctx.rect(pad.l,pad.t,pw,ph);ctx.clip();
+  if(xkey==="air"||ykey==="air"){
+    const threshold=transform("air",txThreshold());
+    const isX=xkey==="air", range=isX?xr:yr;
+    if(threshold>=range[0]&&threshold<=range[1]){
+      const position=isX?sx(threshold):sy(threshold);
+      ctx.save();ctx.setLineDash([3,4]);ctx.strokeStyle=muted;ctx.lineWidth=1.5;
+      ctx.beginPath();
+      if(isX){ctx.moveTo(position,pad.t);ctx.lineTo(position,pad.t+ph);}
+      else{ctx.moveTo(pad.l,position);ctx.lineTo(w-pad.r,position);}
+      ctx.stroke();ctx.setLineDash([]);
+      const label="TX threshold "+formatAir(txThreshold());
+      ctx.font="12px Segoe UI, Helvetica, Arial, sans-serif";ctx.textBaseline="top";
+      ctx.textAlign="left";
+      const labelX=isX?Math.min(position+5,w-pad.r-ctx.measureText(label).width-5):pad.l+5;
+      const labelY=isX?pad.t+5:Math.max(pad.t+2,position-17);
+      ctx.fillStyle=panel;ctx.fillRect(labelX-2,labelY-1,ctx.measureText(label).width+4,16);
+      ctx.fillStyle=text;ctx.fillText(label,labelX,labelY);ctx.restore();
+    }
+  }
+  if(isPressed("envelopes")){
+    const groups=new Map();
+    for(const q of coords){
+      const key=q.p.familyId+(isPressed("split")?" / "+q.p.group:"")+(chart!=="rateBudget"&&q.p.oversize?" / oversized":"");
+      if(!groups.has(key))groups.set(key,[]);
+      groups.get(key).push(q);
+    }
+    for(const [key,group] of groups){
+      drawCloud(key,group,plotArea,chart!=="rateBudget"&&group[0].p.oversize);
+    }
+  }
+  if(isPressed("points"))for(const q of screen){
+    const shade=color(q.p.family), extrapolated=chart!=="rateBudget"&&q.p.oversize;
+    if(extrapolated&&isPressed("envelopes"))continue;
+    const solid=q.p.measured&&!q.p.short&&!extrapolated;
+    ctx.beginPath();ctx.arc(q.x,q.y,solid?3:2.55,0,2*Math.PI);
+    ctx.strokeStyle=shade+"b0";ctx.fillStyle=shade;ctx.lineWidth=1;
+    if(solid)ctx.fill();else ctx.stroke();
+  }
+  const showPresets=isPressed("presets");
+  const presetMarkers=showPresets?screen.filter(q=>q.p.preset):[];
+  if(showPresets)drawPresetMarkers(presetMarkers,panel,text);
+  for(const id of [selectedId,hoverId]){
+    const q=screen.find(q=>q.p.id===id);if(!q)continue;
+    ctx.beginPath();ctx.arc(q.x,q.y,6,0,2*Math.PI);ctx.fillStyle=panel;ctx.fill();
+    ctx.strokeStyle=color(q.p.family);ctx.lineWidth=2.5;ctx.stroke();
+  }
+  if(zoomDrag){
+    const {start,end}=zoomDrag;
+    const region=zoomSelection(start,end);
+    const left=region?.left??Math.min(start.x,end.x),top=region?.top??Math.min(start.y,end.y);
+    const width=region?region.right-left:Math.abs(start.x-end.x),height=region?region.bottom-top:Math.abs(start.y-end.y);
+    ctx.fillStyle="#1672bd24";ctx.fillRect(left,top,width,height);
+    ctx.strokeStyle=text;ctx.lineWidth=1.5;ctx.setLineDash([5,3]);ctx.strokeRect(left,top,width,height);ctx.setLineDash([]);
+  }
+  ctx.restore();
+  const outside=plotted.length-screen.length, oversize=visible.filter(p=>p.oversize).length, theoretical=plotted.filter(p=>p.short).length;
+  $("chart-status").textContent=(showPresets?presetMarkers.length+" Meshtastic configurations highlighted by diamonds. ":"")+screen.length.toLocaleString()+" of "+plotted.length.toLocaleString()+" settings in view · "+plotted.filter(p=>p.measured).length+" with tabulated reference sensitivity. "+
+    (oversize?oversize+" exceed their maximum payload; "+(chart==="rateBudget"?"airtime values are extrapolated. ":"dashed outlines show extrapolated airtime. "):"")+
+    (theoretical?"Below-minimum payloads use theoretical airtime. ":"")+
+    (outside?"Use Fit detail to include points outside the current axes. ":"")+
+    (view==="detail"?"Detail axes locked until Fit detail or another zoom. ":"")+"Solid: tabulated reference · hollow: estimated or theoretical.";
+}
+function updateInspector(p) {
+  $("out-rate").textContent=p?formatRate(p.rate):"—";
+  $("out-budget").textContent=p?db(p.budget):"—";
+  $("out-air").textContent=p?formatAir(p.air)+(p.oversize||p.short?" *":""):"—";
+  $("out-detail").textContent=p?describe(p)+" | Sensitivity "+p.sens.toFixed(1)+" dBm ("+(p.measured?"published reference":"estimated")+") · Payload "+p.min+"–"+p.limit+" B. "+p.source+(p.txNote?" · "+p.txNote+" Link budget uses the common band TX setting.":"")+(p.preset?" · Meshtastic preamble ("+(p.family.band==="sub"?16:12)+" symbols): "+formatAir(loraToa(p.sf,p.bw,p.cr,p.ldro,p.bytes,p.family.band==="sub"?16:12))+" for the same PHY payload.":"")+(p.oversize?" · Above maximum payload; extrapolated single-packet airtime.":p.short?" · Below the specified minimum; theoretical airtime.":"")+(p.air>txThreshold()?" · Above TX time threshold.":""):
+    "Hover over a setting to view it, or click to keep it selected. Use the selector to inspect overlapping points.";
+}
+function nearest(x,y) {
+  let best=null,dist=13**2;
+  if(isPressed("presets")){
+    for(const q of screen){
+      if(!q.p.preset)continue;
+      const d=(x-q.x)**2+(y-q.y)**2;
+      if(d<=8**2&&d<dist){dist=d;best=q;}
+    }
+    if(best)return best;
+  }
+  for(const q of screen){
+    const d=(x-q.x)**2+(y-q.y)**2;
+    if(d<dist){dist=d;best=q;}
+  }
+  return best;
+}
+function select(id) {
+  selectedId=id;$("inspect").value=id;updateInspector(plotted.find(p=>p.id===id));render();
+}
+$("inspect").addEventListener("change",()=>select($("inspect").value));
+function localPoint(event) {
+  const rect=canvas.getBoundingClientRect();
+  return {x:event.clientX-rect.left,y:event.clientY-rect.top};
+}
+function boundPoint(point) {
+  return {x:Math.max(plotArea.left,Math.min(plotArea.right,point.x)),
+    y:Math.max(plotArea.top,Math.min(plotArea.bottom,point.y))};
+}
+function zoomSelection(start,end) {
+  const threshold=8;
+  const zoomX=Math.abs(start.x-end.x)>=threshold,zoomY=Math.abs(start.y-end.y)>=threshold;
+  if(!zoomX&&!zoomY)return null;
+  const {left,right,top,bottom}=plotArea;
+  const x1=Math.min(start.x,end.x),x2=Math.max(start.x,end.x),y1=Math.min(start.y,end.y),y2=Math.max(start.y,end.y);
+  return {
+    left:!zoomX||x1-left<threshold?left:x1,
+    right:!zoomX||right-x2<threshold?right:x2,
+    top:!zoomY||y1-top<threshold?top:y1,
+    bottom:!zoomY||bottom-y2<threshold?bottom:y2
+  };
+}
+function usableRange(range) {
+  const [low,high]=range;
+  return Number.isFinite(low)&&Number.isFinite(high)&&high-low>Math.max(1,Math.abs(low),Math.abs(high))*Number.EPSILON*64;
+}
+canvas.addEventListener("pointerdown",event=>{
+  if(!zoomMode||!plotArea||event.button!==0)return;
+  event.preventDefault();
+  const start=boundPoint(localPoint(event));
+  zoomDrag={start,end:start};
+  hoverId="";$("tooltip").hidden=true;
+  canvas.setPointerCapture(event.pointerId);
+  render();
+});
+canvas.addEventListener("pointerup",event=>{
+  if(!zoomDrag)return;
+  const start=zoomDrag.start,end=boundPoint(localPoint(event));
+  zoomDrag=null;
+  if(canvas.hasPointerCapture(event.pointerId))canvas.releasePointerCapture(event.pointerId);
+  const region=zoomSelection(start,end);
+  if(!region){render();return;}
+  const [xkey,ykey]=chartSpecs[chart],[xr,yr]=domain;
+  const xValue=x=>inverse(xkey,xr[0]+(x-plotArea.left)/(plotArea.right-plotArea.left)*(xr[1]-xr[0]));
+  const yValue=y=>inverse(ykey,yr[0]+(plotArea.bottom-y)/(plotArea.bottom-plotArea.top)*(yr[1]-yr[0]));
+  const ranges=[[xValue(region.left),xValue(region.right)],[yValue(region.bottom),yValue(region.top)]];
+  const keys=chartSpecs[chart];
+  preserveScalesForDetail();
+  delete detailLogFloor[chart];
+  details[chart]=ranges.map((range,i)=>usableRange(range)?range:domain[i].map(v=>inverse(keys[i],v)));
+  suppressClick=true;
+  setTimeout(()=>{suppressClick=false;},0);
+  setView("detail");
+});
+canvas.addEventListener("pointercancel",()=>{zoomDrag=null;render();});
+canvas.addEventListener("pointermove",event=>{
+  if(zoomMode){
+    if(zoomDrag){zoomDrag.end=boundPoint(localPoint(event));render();}
+    return;
+  }
+  const rect=canvas.getBoundingClientRect(),x=event.clientX-rect.left,y=event.clientY-rect.top,q=nearest(x,y);
+  const next=q?q.p.id:"";
+  if(next!==hoverId){hoverId=next;render();updateInspector(q?q.p:plotted.find(p=>p.id===selectedId));}
+  const tip=$("tooltip");
+  if(!q){tip.hidden=true;return;}
+  tip.hidden=false;tip.textContent=describe(q.p)+" | "+formatRate(q.p.rate)+" · "+db(q.p.budget)+" · "+formatAir(q.p.air)+(q.p.oversize?" (extrapolated)":q.p.short?" (theoretical)":"");
+  tip.style.left=Math.max(0,Math.min(x+12,rect.width-tip.offsetWidth-5))+"px";
+  tip.style.top=Math.max(0,Math.min(y+12,rect.height-tip.offsetHeight-5))+"px";
+});
+canvas.addEventListener("pointerleave",()=>{if(zoomDrag)return;hoverId="";$("tooltip").hidden=true;updateInspector(plotted.find(p=>p.id===selectedId));render();});
+canvas.addEventListener("click",event=>{
+  if(suppressClick){suppressClick=false;return;}
+  if(zoomMode)return;
+  const rect=canvas.getBoundingClientRect(),q=nearest(event.clientX-rect.left,event.clientY-rect.top);
+  if(q)select(q.p.id);
+});
+canvas.addEventListener("keydown",event=>{
+  if(event.key==="Escape"&&zoomMode){setZoomMode(false);render();return;}
+  if(!["ArrowLeft","ArrowRight","Home","End"].includes(event.key)||!screen.length)return;
+  event.preventDefault();
+  const i=screen.findIndex(q=>q.p.id===selectedId);
+  const next=event.key==="Home"?0:event.key==="End"?screen.length-1:event.key==="ArrowRight"?(i+1)%screen.length:(i<=0?screen.length-1:i-1);
+  select(screen[next].p.id);
+});
+$("export").onclick=()=>{
+  const head=["Method","Chip","Configuration","Meshtastic preset","PHY bit rate (bps)","Sensitivity (dBm)","Sensitivity reference","Link budget (dB)","Payload (B)","Airtime (ms)","Payload validity","Min payload (B)","Max payload (B)","TX time threshold (ms)","Exceeds TX time threshold","Source"];
+  const rows=plotted.map(p=>[p.family.name,p.chip,p.setting,p.preset??"",p.rate,p.sens,p.measured?"Published":"Estimated",p.budget,p.bytes,p.air,payloadStatus(p),p.min,p.limit,txThreshold(),p.air>txThreshold(),p.source]);
+  const csv=[head,...rows].map(row=>row.map(v=>'"'+String(v).replaceAll('"','""')+'"').join(",")).join("\r\n");
+  const url=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));
+  const a=document.createElement("a");a.href=url;a.download="radio-modulation-comparison.csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+};
+const media=matchMedia("(prefers-color-scheme: dark)");
+let themeMode="auto";
+try {themeMode=localStorage.getItem("nomdetom-theme-mode")||"auto";}catch{}
+if(!["auto","light","dark"].includes(themeMode))themeMode="auto";
+function applyTheme() {
+  const actual=themeMode==="auto"?(media.matches?"dark":"light"):themeMode;
+  document.documentElement.dataset.theme=actual;
+  $("toggle-theme-btn").textContent="Theme: "+themeMode[0].toUpperCase()+themeMode.slice(1);
+  document.querySelector('meta[name="theme-color"]').content=getComputedStyle(document.documentElement).getPropertyValue("--page-bg").trim();
+  for(const f of families)familyButtons.get(f.id).style.setProperty("--color",color(f));
+  if(domain)render();
+}
+$("toggle-theme-btn").onclick=()=>{
+  themeMode={auto:"light",light:"dark",dark:"auto"}[themeMode];
+  try{localStorage.setItem("nomdetom-theme-mode",themeMode);}catch{}
+  applyTheme();
+};
+media.addEventListener("change",()=>{if(themeMode==="auto")applyTheme();});
+$("toggle-attribution-btn").onclick=()=>{
+  const b=$("attribution-block");b.hidden=!b.hidden;
+  $("toggle-attribution-btn").textContent=b.hidden?"Show attribution":"Hide attribution";
+  $("toggle-attribution-btn").setAttribute("aria-expanded",String(!b.hidden));
+};
+applyTheme();
+updatePayloadRange(true);
+refresh();
+new ResizeObserver(()=>render()).observe($("chart-wrap"));
+</script>
+</body>
+</html>
