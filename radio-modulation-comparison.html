@@ -399,7 +399,7 @@
         <li><strong>Wi-Fi (ESP32-C5, 2.4 and 5 GHz):</strong> Published 802.11a/b/g, HT20/40 MCS0–7, VHT20 MCS0–7, and HE20 MCS0–9 (2.4 GHz) or MCS0–7 (5 GHz) modes are shown, covering the chipset sensitivity tables. One spatial stream is used. DSSS/CCK uses 192/96 µs long/short preambles; OFDM uses 20 µs, HT mixed 36 µs, VHT 40 µs and HE SU 43.2/44/52 µs for the modeled guard intervals. Airtime includes a four-byte FCS, 16 service bits and 6 tail bits for OFDM, symbol rounding, 2.4 GHz signal extension, and a single MPDU delimiter/padding for VHT/HE. HE is a BCC-based airtime approximation with zero optional packet extension. The comparison uses a conventional single MPDU cap of 2,346 bytes including FCS (2,342 B in the payload field); multi-frame aggregation and larger negotiated MPDUs use different limits. Channel access, acknowledgements and IP/network overhead are excluded.</li>
         <li><strong>Wi-Fi HaLow (MM6108):</strong> All published module rate/BW pairs (1/2/4/8 MHz, MCS0–7 plus 1 MHz MCS10), with 8 µs and 4 µs guard intervals. MCS10 repeats BPSK 1/2 for 150 or 166.7 kbps. The BCC airtime model uses 560 µs preamble at 1 MHz or 240 µs short preamble at wider bandwidths, 40/36 µs data symbols, eight service bits, six encoder-tail bits and four FCS bytes. A non-aggregated 511-byte PSDU accommodates 507 bytes before FCS. Above that, a single-MPDU aggregate is modeled if its 511-symbol limit permits a larger frame, adding a four-byte delimiter and four-byte alignment, capped at the conventional Wi-Fi single-MPDU limit. Sensitivities are the module’s published 10% PER figures for 1000-byte test packets; one sensitivity per MCS/BW is used for both GIs.</li>
       </ul>
-      <p><strong>Shannon-Hartley limit:</strong> capacity is C = B log<sub>2</sub>(1 + S/N) with noise N = kTB. Solving for the weakest signal that can carry the effective bit rate R in bandwidth B gives S<sub>min</sub> = −174 dBm/Hz + NF + 10 log<sub>10</sub>(B (2<sup>R/B</sup> − 1)). As B → ∞ this tends to −174 dBm/Hz + NF + 10 log<sub>10</sub>(R ln 2), i.e. E<sub>b</sub>/N<sub>0</sub> = −1.59 dB, the ultimate limit for any modulation and coding. With the Shannon limit option on, the bit rate vs. link budget chart draws that unlimited-bandwidth bound as a dashed line for each band's TX power; no point can lie above it. Selecting a setting adds the tighter bound for that setting's bandwidth. The <em>gap to Shannon</em> is the setting's sensitivity minus S<sub>min</sub> at its bandwidth. It lumps together the receiver noise figure, implementation loss, the modulation and coding's distance from capacity and the error-rate criterion of the sensitivity test, so it is a figure of merit rather than a pure coding gain. Bandwidths used: LoRa BW; FLRC and SX1280 (G)FSK RX bandwidth; Bluetooth LE symbol rate (1 MHz, or 2 MHz for LE 2M); 802.15.4 chip rate; regional Zigbee GFSK by Carson's rule (2Δf + R); Wi-Fi channel width (22 MHz for 802.11b); HaLow channel width. LR2021 continuous-rate (G)FSK has no fixed bandwidth, so it is compared with the unlimited-bandwidth bound. The noise figure defaults to 0 dB (an ideal receiver at 290 K).</p>
+      <p><strong>Shannon-Hartley limit:</strong> capacity is C = B log<sub>2</sub>(1 + S/N) with noise N = kTB. Solving for the weakest signal that can carry the effective bit rate R in bandwidth B gives S<sub>min</sub> = −174 dBm/Hz + NF + 10 log<sub>10</sub>(B (2<sup>R/B</sup> − 1)). As B → ∞ this tends to −174 dBm/Hz + NF + 10 log<sub>10</sub>(R ln 2), i.e. E<sub>b</sub>/N<sub>0</sub> = −1.59 dB, the ultimate limit for any modulation and coding. With the Shannon limit option on, the bit rate vs. link budget chart draws that unlimited-bandwidth bound as a dashed line for each band's TX power. No setting can lie above its own band's line, but it may lie above the line of a band with lower TX power, which does not apply to it. Hovering or selecting a setting highlights its band's line, fades the others and adds the tighter bound for that setting's bandwidth. The <em>gap to Shannon</em> is the setting's sensitivity minus S<sub>min</sub> at its bandwidth. It lumps together the receiver noise figure, implementation loss, the modulation and coding's distance from capacity and the error-rate criterion of the sensitivity test, so it is a figure of merit rather than a pure coding gain. Bandwidths used: LoRa BW; FLRC and SX1280 (G)FSK RX bandwidth; Bluetooth LE symbol rate (1 MHz, or 2 MHz for LE 2M); 802.15.4 chip rate; regional Zigbee GFSK by Carson's rule (2Δf + R); Wi-Fi channel width (22 MHz for 802.11b); HaLow channel width. LR2021 continuous-rate (G)FSK has no fixed bandwidth, so it is compared with the unlimited-bandwidth bound. The noise figure defaults to 0 dB (an ideal receiver at 290 K).</p>
       <p><strong>Meshtastic presets:</strong> Highlighted diamonds correspond to the SF, BW, CR and automatic LDRO combinations from the <a href="https://github.com/meshtastic/firmware/blob/master/src/mesh/MeshRadio.h">firmware preset table</a>, including Long Slow and the regional Lite, Narrow and Tiny presets. The overlay follows the current chipset and setting filters. Coordinates use the common LoRa packet framing described above for comparability. Hover or select a preset to see airtime using the firmware’s 16-symbol sub-GHz or 12-symbol 2.4 GHz preamble for the same PHY payload.</p>
       <p><strong>Sensitivity conditions differ:</strong> LR2021 LoRa is specified at 1% PER with 64-byte packets, SX1280 LoRa/FLRC at 1% PER with 10-byte test payloads, LR2021 FSK anchors at 0.1% BER, BLE at 30.8% PER, and LR2021, ESP32-C5, EFR32MG24 and AT86RF212B 802.15.4 at 1% PER with 20-byte test packets. CC1352P regional FSK uses 1% PER with 127-byte test payloads. ESP32-C5 Wi-Fi uses 8% PER for 802.11b and 10% PER for OFDM PHYs. HaLow uses 10% PER with 1000-byte test packets. A point's sensitivity is held constant when packet length changes. These thresholds cannot be interpreted as equivalent packet reliability.</p>
       <p><strong>References</strong></p>
@@ -1160,8 +1160,8 @@ function render() {
   }
   const showShannon=chart==="rateBudget"&&isPressed("shannon"),shannonLabels=[];
   if(showShannon){
-    const drawShannon=(budgetAt,label,stroke,dash)=>{
-      ctx.save();ctx.setLineDash(dash);ctx.strokeStyle=stroke;ctx.lineWidth=1.6;ctx.beginPath();
+    const drawShannon=(budgetAt,label,stroke,dash,alpha=1,width=1.6)=>{
+      ctx.save();ctx.globalAlpha=alpha;ctx.setLineDash(dash);ctx.strokeStyle=stroke;ctx.lineWidth=width;ctx.beginPath();
       let started=false,anchor=null;
       for(let x=pad.l;x<=w-pad.r+1;x+=2){
         const rate=inverse(xkey,xr[0]+(x-pad.l)/pw*(xr[1]-xr[0]));
@@ -1172,7 +1172,7 @@ function render() {
         if(y>=pad.t+18&&y<=pad.t+ph-4)anchor={x,y};
       }
       ctx.stroke();ctx.setLineDash([]);
-      if(anchor)shannonLabels.push({label,stroke,anchor});
+      if(anchor)shannonLabels.push({label,stroke,anchor,alpha});
       ctx.restore();
     };
     const powers=bandPowers(),gain=numberInput("gain",0),nf=numberInput("nf",0),lines=new Map();
@@ -1181,9 +1181,17 @@ function render() {
       if(!lines.has(powers[band]))lines.set(powers[band],[]);
       lines.get(powers[band]).push(bandNames[band]);
     }
-    for(const [tx,names] of lines)drawShannon(r=>tx+gain-shannonSensitivity(r,null,nf),
-      "Shannon limit (B → ∞) · "+names.join(" / ")+" "+tx+" dBm",text,[8,4]);
+    // Each band has its own bound (its TX power differs), so a point is only limited by its own band's line.
+    // With a setting in focus, emphasise that line and fade the others.
     const focus=plotted.find(p=>p.id===(hoverId||selectedId));
+    const focusTx=focus?powers[focus.family.band]:null;
+    const ordered=[...lines].sort(([a],[b])=>(a===focusTx)-(b===focusTx));
+    for(const [tx,names] of ordered){
+      const own=tx===focusTx;
+      drawShannon(r=>tx+gain-shannonSensitivity(r,null,nf),
+        "Shannon limit (B → ∞) · "+names.join(" / ")+" "+tx+" dBm"+(own?" · this setting's band":""),
+        own?color(focus.family):text,own?[10,3]:[8,4],focus&&!own?0.3:1,own?2.4:1.6);
+    }
     if(focus?.bwHz)drawShannon(r=>focus.budget+focus.sens-shannonSensitivity(r,focus.bwHz,nf),
       "Shannon limit at "+formatHz(focus.bwHz),color(focus.family),[3,3]);
   }
@@ -1210,7 +1218,8 @@ function render() {
     // Labels sit above the points; stack them upwards so parallel bounds stay readable.
     ctx.save();ctx.font="12px Segoe UI, Helvetica, Arial, sans-serif";ctx.textAlign="left";ctx.textBaseline="bottom";
     const placed=[];
-    for(const {label,stroke,anchor} of shannonLabels){
+    for(const {label,stroke,anchor,alpha} of [...shannonLabels].sort((a,b)=>b.alpha-a.alpha)){
+      ctx.globalAlpha=alpha;
       const tw=ctx.measureText(label).width,lx=Math.max(pad.l+4,Math.min(anchor.x-tw-6,w-pad.r-tw-4));
       let ly=anchor.y-5;
       while(placed.some(b=>lx<b.x+b.w&&lx+tw>b.x&&ly-15<b.y&&ly>b.y-15)&&ly-15>pad.t)ly-=16;
@@ -1243,7 +1252,7 @@ function render() {
     (theoretical?"Below-minimum payloads use theoretical airtime. ":"")+
     (outside?"Use Fit detail to include points outside the current axes. ":"")+
     (view==="detail"?"Detail axes locked until Fit detail or another zoom. ":"")+"Solid: tabulated reference · hollow: estimated or theoretical."+
-    (showShannon?" Dashed line: Shannon-Hartley limit with unlimited bandwidth; hover or select a setting to see the bound at its bandwidth.":"");
+    (showShannon?" Dashed lines: Shannon-Hartley limit with unlimited bandwidth, one per band TX power; a setting is bounded only by its own band's line. Hover or select a setting to highlight that line and show the bound at its bandwidth.":"");
 }
 function updateInspector(p) {
   $("out-rate").textContent=p?formatRate(p.rate):"—";
