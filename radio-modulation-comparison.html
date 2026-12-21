@@ -244,7 +244,7 @@
   .tooltip { position:absolute; pointer-events:none; z-index:1; max-width:min(280px,85%); background:var(--panel-bg); border:1px solid var(--border); padding:.55rem .7rem; font-size:.8rem; box-shadow:0 3px 12px #0002; }
   .tooltip[hidden] { display:none; }
   .status { min-height:3.5em; font-size:.85rem; color:var(--muted); margin:.4rem 0; }
-  .inspector { display:grid; grid-template-columns:minmax(200px,1.4fr) repeat(3,minmax(100px,1fr)); gap:.6rem; align-items:stretch; }
+  .inspector { display:grid; grid-template-columns:minmax(200px,1.4fr) repeat(4,minmax(100px,1fr)); gap:.6rem; align-items:stretch; }
   .value { border:1px solid var(--border); padding:.7rem; min-width:0; }
   .value span { display:block; color:var(--muted); font-size:.8rem; }
   .value strong { display:block; font-size:1.2rem; font-variant-numeric:tabular-nums; }
@@ -272,7 +272,7 @@
 <main>
   <header>
     <h1>Radio modulation comparison</h1>
-    <p class="subtitle">Compare PHY bit rate, packet airtime and link budget across LoRa, FLRC, (G)FSK, Bluetooth, IEEE 802.15.4, Wi-Fi and Wi-Fi HaLow.</p>
+    <p class="subtitle">Compare PHY bit rate, packet airtime and link budget across LoRa, FLRC, (G)FSK, Bluetooth, IEEE 802.15.4, Wi-Fi and Wi-Fi HaLow, and see how close each setting comes to the Shannon-Hartley limit.</p>
     <div class="top-actions">
       <a class="action-btn" href="index.html">Back to index</a>
       <button id="toggle-theme-btn" class="action-btn" aria-pressed="false">Theme: Auto</button>
@@ -321,8 +321,9 @@
       <label>LoRa LDRO<select id="ldro"><option value="all">On and off</option><option value="auto">Recommended / automatic</option><option value="off">Off</option><option value="on">On</option></select></label>
       <label>FLRC coding rate<select id="flrc-cr"><option value="all">All</option><option value="0">0 · 1/2</option><option value="1">1 · 3/4</option><option value="2">2 · uncoded</option><option value="3">3 · 2/3 (LR2021)</option></select></label>
       <label>LR2021 (G)FSK framing<select id="fsk-framing"><option value="8">8-bit length · 255 B</option><option value="16">16-bit length · 32,767 B</option><option value="0">Fixed length · 65,535 B</option></select></label>
+      <label>Shannon bound noise figure (dB)<input type="number" id="nf" min="0" max="20" step="0.5" value="0"></label>
       </div>
-      <p class="hint">Band-wide TX powers are comparison assumptions; an individual radio may have a lower output capability.</p>
+      <p class="hint">Band-wide TX powers are comparison assumptions; an individual radio may have a lower output capability. The Shannon-Hartley bound uses thermal noise at 290 K (−174 dBm/Hz) plus this noise figure; 0 dB is an ideal receiver.</p>
     </details>
     <p class="hint">Payload excludes radio framing and CRC. Dashed airtime clouds indicate extrapolated single-packet airtime above the packet-length limit.</p>
     <div class="bar"><strong>Modulations</strong><button class="action-btn" id="all">All</button><button class="action-btn" id="none">None</button><button class="action-btn" id="sub-only">Sub-GHz</button><button class="action-btn" id="wide-only">2.4 GHz</button><button class="action-btn" id="high-only">5 GHz</button></div>
@@ -335,6 +336,7 @@
       <button type="button" id="split" class="chip" aria-pressed="false">Separate setting envelopes</button>
       <button type="button" id="published" class="chip" aria-pressed="false">Published sensitivity only</button>
       <button type="button" id="presets" class="chip" aria-pressed="false">Highlight Meshtastic presets</button>
+      <button type="button" id="shannon" class="chip selected" aria-pressed="true">Shannon limit</button>
     </div>
   </section>
 
@@ -376,6 +378,7 @@
       <div class="value"><span>Effective PHY bit rate</span><strong id="out-rate">—</strong></div>
       <div class="value"><span>Link budget</span><strong id="out-budget">—</strong></div>
       <div class="value"><span>Packet airtime</span><strong id="out-air">—</strong></div>
+      <div class="value"><span>Gap to Shannon limit</span><strong id="out-gap">—</strong></div>
     </div>
     <p class="detail-text" id="out-detail">Hover over a setting to view it, or click to keep it selected. Use the selector to inspect overlapping points.</p>
     <button class="action-btn" id="export">Download visible settings (CSV)</button>
@@ -396,6 +399,7 @@
         <li><strong>Wi-Fi (ESP32-C5, 2.4 and 5 GHz):</strong> Published 802.11a/b/g, HT20/40 MCS0–7, VHT20 MCS0–7, and HE20 MCS0–9 (2.4 GHz) or MCS0–7 (5 GHz) modes are shown, covering the chipset sensitivity tables. One spatial stream is used. DSSS/CCK uses 192/96 µs long/short preambles; OFDM uses 20 µs, HT mixed 36 µs, VHT 40 µs and HE SU 43.2/44/52 µs for the modeled guard intervals. Airtime includes a four-byte FCS, 16 service bits and 6 tail bits for OFDM, symbol rounding, 2.4 GHz signal extension, and a single MPDU delimiter/padding for VHT/HE. HE is a BCC-based airtime approximation with zero optional packet extension. The comparison uses a conventional single MPDU cap of 2,346 bytes including FCS (2,342 B in the payload field); multi-frame aggregation and larger negotiated MPDUs use different limits. Channel access, acknowledgements and IP/network overhead are excluded.</li>
         <li><strong>Wi-Fi HaLow (MM6108):</strong> All published module rate/BW pairs (1/2/4/8 MHz, MCS0–7 plus 1 MHz MCS10), with 8 µs and 4 µs guard intervals. MCS10 repeats BPSK 1/2 for 150 or 166.7 kbps. The BCC airtime model uses 560 µs preamble at 1 MHz or 240 µs short preamble at wider bandwidths, 40/36 µs data symbols, eight service bits, six encoder-tail bits and four FCS bytes. A non-aggregated 511-byte PSDU accommodates 507 bytes before FCS. Above that, a single-MPDU aggregate is modeled if its 511-symbol limit permits a larger frame, adding a four-byte delimiter and four-byte alignment, capped at the conventional Wi-Fi single-MPDU limit. Sensitivities are the module’s published 10% PER figures for 1000-byte test packets; one sensitivity per MCS/BW is used for both GIs.</li>
       </ul>
+      <p><strong>Shannon-Hartley limit:</strong> capacity is C = B log<sub>2</sub>(1 + S/N) with noise N = kTB. Solving for the weakest signal that can carry the effective bit rate R in bandwidth B gives S<sub>min</sub> = −174 dBm/Hz + NF + 10 log<sub>10</sub>(B (2<sup>R/B</sup> − 1)). As B → ∞ this tends to −174 dBm/Hz + NF + 10 log<sub>10</sub>(R ln 2), i.e. E<sub>b</sub>/N<sub>0</sub> = −1.59 dB, the ultimate limit for any modulation and coding. With the Shannon limit option on, the bit rate vs. link budget chart draws that unlimited-bandwidth bound as a dashed line for each band's TX power; no point can lie above it. Selecting a setting adds the tighter bound for that setting's bandwidth. The <em>gap to Shannon</em> is the setting's sensitivity minus S<sub>min</sub> at its bandwidth. It lumps together the receiver noise figure, implementation loss, the modulation and coding's distance from capacity and the error-rate criterion of the sensitivity test, so it is a figure of merit rather than a pure coding gain. Bandwidths used: LoRa BW; FLRC and SX1280 (G)FSK RX bandwidth; Bluetooth LE symbol rate (1 MHz, or 2 MHz for LE 2M); 802.15.4 chip rate; regional Zigbee GFSK by Carson's rule (2Δf + R); Wi-Fi channel width (22 MHz for 802.11b); HaLow channel width. LR2021 continuous-rate (G)FSK has no fixed bandwidth, so it is compared with the unlimited-bandwidth bound. The noise figure defaults to 0 dB (an ideal receiver at 290 K).</p>
       <p><strong>Meshtastic presets:</strong> Highlighted diamonds correspond to the SF, BW, CR and automatic LDRO combinations from the <a href="https://github.com/meshtastic/firmware/blob/master/src/mesh/MeshRadio.h">firmware preset table</a>, including Long Slow and the regional Lite, Narrow and Tiny presets. The overlay follows the current chipset and setting filters. Coordinates use the common LoRa packet framing described above for comparability. Hover or select a preset to see airtime using the firmware’s 16-symbol sub-GHz or 12-symbol 2.4 GHz preamble for the same PHY payload.</p>
       <p><strong>Sensitivity conditions differ:</strong> LR2021 LoRa is specified at 1% PER with 64-byte packets, SX1280 LoRa/FLRC at 1% PER with 10-byte test payloads, LR2021 FSK anchors at 0.1% BER, BLE at 30.8% PER, and LR2021, ESP32-C5, EFR32MG24 and AT86RF212B 802.15.4 at 1% PER with 20-byte test packets. CC1352P regional FSK uses 1% PER with 127-byte test payloads. ESP32-C5 Wi-Fi uses 8% PER for 802.11b and 10% PER for OFDM PHYs. HaLow uses 10% PER with 1000-byte test packets. A point's sensitivity is held constant when packet length changes. These thresholds cannot be interpreted as equivalent packet reliability.</p>
       <p><strong>References</strong></p>
@@ -500,7 +504,7 @@ function addLora(chip,band,bandwidths,sensitivity) {
     const auto=chip==="SX1280"?sf>=11:2**sf/bw>=16||(sx128Compatible&&sf>=11);
     const preset=meshPresets.find(row=>row[1]===sf&&row[band==="sub"?2:3]===bw);
     for (const ldro of chip==="SX1280"?[auto]:[false,true]) for (const cr of [5,6,7,8]) {
-      add({familyId:"lora-"+band,chip,sf,bw,cr,ldro,auto,rate:(sf-2*Number(ldro))*bw*1000/2**sf*4/cr,
+      add({familyId:"lora-"+band,chip,sf,bw,bwHz:bw*1000,cr,ldro,auto,rate:(sf-2*Number(ldro))*bw*1000/2**sf*4/cr,
         sens:anchor.value, measured:anchor.exact&&cr===5&&ldro===auto, min:1,max:255,
         setting:"SF"+sf+" · "+Number(bw.toFixed(3))+" kHz · 4/"+cr+" · LDRO "+(ldro?"on":"off")+(chip==="SX1280"?" (auto)":""),
         source:anchor.source, group:"4/"+cr+" / "+(ldro?"LDRO on":"LDRO off"),
@@ -528,7 +532,7 @@ function flrcToa(raw,cr,n) {
   return (32+21+32+16+Math.ceil((8*n+16+tail)/ratio))/raw;
 }
 function addFlrc(chip,band,raw,bw,cr,sens,measured,source) {
-  add({familyId:"flrc-"+band,chip,raw,bw,cr,rate:raw*1000*crRatios[cr],sens,measured,source,
+  add({familyId:"flrc-"+band,chip,raw,bw,bwHz:bw*1000,cr,rate:raw*1000*crRatios[cr],sens,measured,source,
     min:6,max:chip==="SX1280"?127:511,group:"CR "+cr,setting:raw+" kbps raw · "+bw+" kHz · CR "+cr+" ("+crNames[cr]+")",
     toa:n=>flrcToa(raw,cr,n)});
 }
@@ -544,7 +548,7 @@ for(const [raw,bw,...sens] of sxFlrc) for(let cr=0;cr<3;cr++)
   addFlrc("SX1280","wide",raw,bw,cr,sens[cr],true,"SX1280/1 Rev 3.3 Table 6-5");
 const sampleRates = [...new Set([0.5,2000,...lrFsk.map(a=>a[0]),...Array.from({length:96},(_,i)=>Number((0.5*4000**(i/95)).toPrecision(5)))])].sort((a,b)=>a-b);
 function addFsk(chip,band,raw,bw,sens,measured,source) {
-  add({familyId:"fsk-"+band,chip,raw,bw,rate:raw*1000,sens,measured,source,group:"Uncoded",min:0,
+  add({familyId:"fsk-"+band,chip,raw,bw,bwHz:bw?bw*1000:null,rate:raw*1000,sens,measured,source,group:"Uncoded",min:0,
     max:255,setting:Number(raw.toPrecision(5))+" kbps · "+(bw?bw+" kHz RX BW":"continuous rate model"),
     toa:(n,framing)=>(32+32+16+8*n+(chip==="SX1280"?9:framing))/raw});
 }
@@ -560,7 +564,7 @@ for(const [chip,sens,source] of [
   ["ESP32-C5",[-106,-102.5,-98.5,-95.5],"ESP32-C5 datasheet Tables 6-18–6-21 (30.8% PER)"]
 ]){
   for(const [i,[name,rate,s]] of [["LE Coded S=8",125000,8],["LE Coded S=2",500000,2],["LE 1M",1000000,0],["LE 2M",2000000,0]].entries()){
-    add({familyId:s?"ble-coded":"ble",chip,rate,sens:sens[i],measured:true,source,
+    add({familyId:s?"ble-coded":"ble",chip,rate,bwHz:rate===2000000?2e6:1e6,sens:sens[i],measured:true,source,
       max:255,min:0,group:name,setting:name,toa:n=>s?(376+(16+8*n+24+3)*s)/1000:((rate===2000000?16:8)+32+16+8*n+24)/rate*1000});
   }
 }
@@ -569,19 +573,19 @@ for(const [chip,sens,source,txNote] of [
   ["EFR32MG24",-105.4,"EFR32MG24 datasheet §4.9.2.2 (1% PER, 20-byte test packet)","Device TX power up to 19.5 dBm."],
   ["ESP32-C5",-104,"ESP32-C5 datasheet Table 6-22 (1% PER)",""]
 ]){
-  add({familyId:"zigbee",chip,rate:250000,sens,measured:true,source,txNote,
+  add({familyId:"zigbee",chip,rate:250000,bwHz:2e6,sens,measured:true,source,txNote,
     min:0,max:125,group:"O-QPSK DSSS",setting:"250 kbps · 2 Mcps · O-QPSK DSSS",
     toa:n=>8*(8+n)/250});
 }
 for(const [raw,freq,chipRate,sens,tx] of [[20,"868.3 MHz",300,-110,6],[40,"915 MHz band",600,-108,10]]){
-  add({familyId:"zigbee-sub",chip:"AT86RF212B",rate:raw*1000,sens,measured:true,
+  add({familyId:"zigbee-sub",chip:"AT86RF212B",rate:raw*1000,bwHz:chipRate*1000,sens,measured:true,
     source:"AT86RF212B datasheet §12.7 (1% PER, 20-byte PSDU)",
     txNote:"Recommended "+(raw===20?"868 MHz":"915 MHz band")+" TX mapping up to "+tx+" dBm.",
     min:0,max:125,group:"BPSK DSSS",setting:freq+" · "+raw+" kbps · "+chipRate+" kcps · BPSK DSSS",
     toa:n=>8*(8+n)/raw});
 }
 for(const [raw,region,dev,sens] of [[100,"Europe",25,-104],[500,"North America",190,-94]]){
-  add({familyId:"zigbee-sub",chip:"CC1352P",rate:raw*1000,sens,measured:true,
+  add({familyId:"zigbee-sub",chip:"CC1352P",rate:raw*1000,bwHz:(2*dev+raw)*1000,sens,measured:true,
     source:"CC1352P datasheet sub-GHz receiver characteristics (1% PER, 127-byte test payload); Zigbee R23 D.14",
     txNote:"Device TX power up to 20 dBm.",
     min:0,max:125,group:"Regional GFSK",setting:region+" · "+raw+" kbps · ±"+dev+" kHz · uncoded GFSK",
@@ -610,8 +614,8 @@ const mcsInfo=[
   ["256-QAM","3/4",6],["256-QAM","5/6",20/3]
 ];
 const wifiSingleFrameMax=2342; // 2346-octet conventional MPDU, less its four-byte FCS.
-function addWifi(band,rate,sens,setting,group,toa,protocol){
-  add({familyId:"wifi-"+band,chip:"ESP32-C5",rate,sens,measured:true,min:0,max:wifiSingleFrameMax,
+function addWifi(band,rate,sens,setting,group,toa,protocol,bwHz){
+  add({familyId:"wifi-"+band,chip:"ESP32-C5",rate,bwHz,sens,measured:true,min:0,max:wifiSingleFrameMax,
     setting,group,toa,source:"ESP32-C5 datasheet v1.5 Table "+(band==="wide"?"6-4":"6-10")+" ("+(protocol==="b"?"8%":"10%")+" PER); published rate sensitivity shared across modeled guard intervals or preambles."});
 }
 for(const [band,table] of Object.entries(wifiSensitivity)){
@@ -621,14 +625,14 @@ for(const [band,table] of Object.entries(wifiSensitivity)){
       for(const preamble of rate===1?[192]:[192,96]){
         addWifi(band,rate*1e6,table.b[index],
           "802.11b · "+rate+" Mbps · "+(preamble===192?"long":"short")+" preamble",
-          "802.11b / "+(preamble===192?"long":"short"),n=>(preamble+Math.ceil(8*(n+4)/rate))/1000,"b");
+          "802.11b / "+(preamble===192?"long":"short"),n=>(preamble+Math.ceil(8*(n+4)/rate))/1000,"b",22e6);
       }
     }
   }
   for(const [index,rate] of [6,9,12,18,24,36,48,54].entries()){
     const protocol=band==="wide"?"g":"a";
     addWifi(band,rate*1e6,table.legacy[index],"802.11"+protocol+" · "+rate+" Mbps OFDM","802.11"+protocol,
-      n=>(20+4*Math.ceil((16+8*(n+4)+6)/(4*rate))+extension)/1000,protocol);
+      n=>(20+4*Math.ceil((16+8*(n+4)+6)/(4*rate))+extension)/1000,protocol,20e6);
   }
   for(const key of ["HT20","HT40","VHT20","HE20"]){
     if(!table[key])continue;
@@ -642,7 +646,7 @@ for(const [band,table] of Object.entries(wifiSensitivity)){
       const psdu=n=>(vht||he)?4*Math.ceil((n+8)/4):n+4;
       const toa=n=>(preamble+symbol*Math.ceil((16+8*psdu(n)+6)/bits)+extension)/1000;
       addWifi(band,bits/symbol*1e6,sens,
-        "802.11"+protocol+" · "+key+" · MCS"+mcs+" "+mod+" "+cr+" · GI "+gi+" µs",key+" / GI "+gi+" µs",toa,protocol);
+        "802.11"+protocol+" · "+key+" · MCS"+mcs+" "+mod+" "+cr+" · GI "+gi+" µs",key+" / GI "+gi+" µs",toa,protocol,ht40?40e6:20e6);
     }
   }
 }
@@ -665,7 +669,7 @@ function addHalow(bw,carriers,mcs,sens,gi){
     const psdu=aggregate?4*Math.ceil((n+8)/4):n+4;
     return (preamble+symbol*Math.ceil((8*psdu+14)/bits))/1000;
   };
-  add({familyId:"halow",chip:"MM6108",rate:bits/symbol*1e6,sens,measured:true,min:0,max,
+  add({familyId:"halow",chip:"MM6108",rate:bits/symbol*1e6,bwHz:bw*1e6,sens,measured:true,min:0,max,
     setting:"802.11ah · "+bw+" MHz · MCS"+mcs+" "+mod+" "+cr+" · GI "+gi+" µs",group:bw+" MHz / GI "+gi+" µs",
     source:"Morse Micro MM6108-MF08651-US data sheet v102 Table 9 (10% PER, 1000-byte test packets); sensitivity shared across guard intervals.",
     toa});
@@ -717,9 +721,22 @@ function updatePayloadRange(reset=false) {
   $("payload-max").textContent=max.toLocaleString()+" B";
   $("fsk-max").textContent=maxFor(config.find(p=>p.familyId==="fsk-sub"&&p.chip==="LR2021")).toLocaleString();
 }
+const thermalNoise=-174; // dBm/Hz at 290 K
+const bandNames={sub:"Sub-GHz",wide:"2.4 GHz",high:"5 GHz"};
+function bandPowers() {
+  return {sub:numberInput("sub-power",22),wide:numberInput("wide-power",12),high:numberInput("high-power",18)};
+}
+// Shannon-Hartley: weakest signal (dBm) that can carry `rate` bps in `bwHz`, or with unlimited bandwidth when bwHz is null.
+function shannonSensitivity(rate,bwHz,nf=numberInput("nf",0)) {
+  const floor=thermalNoise+nf;
+  if(!bwHz)return floor+10*Math.log10(rate*Math.LN2);
+  const x=rate/bwHz*Math.LN2;
+  return floor+10*Math.log10(bwHz)+10*(x>700?x/Math.LN10:Math.log10(Math.expm1(x)));
+}
+function formatHz(n) { return n>=1e6?Number((n/1e6).toPrecision(4))+" MHz":Number((n/1000).toPrecision(4))+" kHz"; }
 function currentSettings() {
-  const bytes=payload(), framing=Number($("fsk-framing").value), 
-    powers={sub:numberInput("sub-power",22),wide:numberInput("wide-power",12),high:numberInput("high-power",18)},
+  const bytes=payload(), framing=Number($("fsk-framing").value),
+    powers=bandPowers(), nf=numberInput("nf",0),
     gain=numberInput("gain",0), lcr=$("lora-cr").value,
     ld=$("ldro").value, fcr=$("flrc-cr").value;
   return config.filter(p=>{
@@ -730,7 +747,9 @@ function currentSettings() {
     return !p.familyId.startsWith("flrc")||fcr==="all"||p.cr===+fcr;
   }).map(p=>{
     const max=maxFor(p,framing), air=p.toa(bytes,framing);
-    return {...p,limit:max,bytes,air,budget:powers[p.family.band]+gain-p.sens,short:bytes<p.min,oversize:bytes>max};
+    const shannon=shannonSensitivity(p.rate,p.bwHz,nf);
+    return {...p,limit:max,bytes,air,budget:powers[p.family.band]+gain-p.sens,short:bytes<p.min,oversize:bytes>max,
+      shannon,gap:p.sens-shannon,ebn0:p.sens-(thermalNoise+nf+10*Math.log10(p.rate))};
   });
 }
 function color(f) { return document.documentElement.dataset.theme==="dark"?f.dark:f.color; }
@@ -758,7 +777,7 @@ for(const f of families) {
   });
   familyButtons.set(f.id,btn); $("methods").append(btn);
 }
-for(const id of ["points","envelopes","split","published","presets"]){
+for(const id of ["points","envelopes","split","published","presets","shannon"]){
   $(id).addEventListener("click",()=>{
     setPressed($(id),!isPressed(id));
     if(id==="published")refresh();
@@ -770,7 +789,7 @@ $("none").onclick=()=>setFamilies([]);
 $("sub-only").onclick=()=>setFamilies(families.filter(f=>f.band==="sub").map(f=>f.id));
 $("wide-only").onclick=()=>setFamilies(families.filter(f=>f.band==="wide").map(f=>f.id));
 $("high-only").onclick=()=>setFamilies(families.filter(f=>f.band==="high").map(f=>f.id));
-for(const id of ["sub-power","wide-power","high-power","gain","chip","lora-cr","ldro","flrc-cr","tx-threshold"]) $(id).addEventListener("input",refresh);
+for(const id of ["sub-power","wide-power","high-power","gain","chip","lora-cr","ldro","flrc-cr","tx-threshold","nf"]) $(id).addEventListener("input",refresh);
 $("fsk-framing").addEventListener("change",()=>{updatePayloadRange(true);refresh();});
 $("payload").addEventListener("input",()=>{if($("payload").value!==""){updatePayloadRange();refresh();}});
 $("payload").addEventListener("change",()=>{$("payload").value=payload();updatePayloadRange();refresh();});
@@ -1139,6 +1158,35 @@ function render() {
       ctx.fillStyle=text;ctx.fillText(label,labelX,labelY);ctx.restore();
     }
   }
+  const showShannon=chart==="rateBudget"&&isPressed("shannon"),shannonLabels=[];
+  if(showShannon){
+    const drawShannon=(budgetAt,label,stroke,dash)=>{
+      ctx.save();ctx.setLineDash(dash);ctx.strokeStyle=stroke;ctx.lineWidth=1.6;ctx.beginPath();
+      let started=false,anchor=null;
+      for(let x=pad.l;x<=w-pad.r+1;x+=2){
+        const rate=inverse(xkey,xr[0]+(x-pad.l)/pw*(xr[1]-xr[0]));
+        const y=rate>0?sy(transform(ykey,budgetAt(rate))):NaN;
+        if(!Number.isFinite(y)){started=false;continue;}
+        const yc=Math.max(-1e4,Math.min(1e4,y));
+        if(started)ctx.lineTo(x,yc);else{ctx.moveTo(x,yc);started=true;}
+        if(y>=pad.t+18&&y<=pad.t+ph-4)anchor={x,y};
+      }
+      ctx.stroke();ctx.setLineDash([]);
+      if(anchor)shannonLabels.push({label,stroke,anchor});
+      ctx.restore();
+    };
+    const powers=bandPowers(),gain=numberInput("gain",0),nf=numberInput("nf",0),lines=new Map();
+    for(const band of Object.keys(bandNames)){
+      if(!plotted.some(p=>p.family.band===band))continue;
+      if(!lines.has(powers[band]))lines.set(powers[band],[]);
+      lines.get(powers[band]).push(bandNames[band]);
+    }
+    for(const [tx,names] of lines)drawShannon(r=>tx+gain-shannonSensitivity(r,null,nf),
+      "Shannon limit (B → ∞) · "+names.join(" / ")+" "+tx+" dBm",text,[8,4]);
+    const focus=plotted.find(p=>p.id===(hoverId||selectedId));
+    if(focus?.bwHz)drawShannon(r=>focus.budget+focus.sens-shannonSensitivity(r,focus.bwHz,nf),
+      "Shannon limit at "+formatHz(focus.bwHz),color(focus.family),[3,3]);
+  }
   if(isPressed("envelopes")){
     const groups=new Map();
     for(const q of coords){
@@ -1157,6 +1205,20 @@ function render() {
     ctx.beginPath();ctx.arc(q.x,q.y,solid?3:2.55,0,2*Math.PI);
     ctx.strokeStyle=shade+"b0";ctx.fillStyle=shade;ctx.lineWidth=1;
     if(solid)ctx.fill();else ctx.stroke();
+  }
+  if(shannonLabels.length){
+    // Labels sit above the points; stack them upwards so parallel bounds stay readable.
+    ctx.save();ctx.font="12px Segoe UI, Helvetica, Arial, sans-serif";ctx.textAlign="left";ctx.textBaseline="bottom";
+    const placed=[];
+    for(const {label,stroke,anchor} of shannonLabels){
+      const tw=ctx.measureText(label).width,lx=Math.max(pad.l+4,Math.min(anchor.x-tw-6,w-pad.r-tw-4));
+      let ly=anchor.y-5;
+      while(placed.some(b=>lx<b.x+b.w&&lx+tw>b.x&&ly-15<b.y&&ly>b.y-15)&&ly-15>pad.t)ly-=16;
+      placed.push({x:lx,y:ly,w:tw});
+      ctx.fillStyle=panel+"e6";ctx.fillRect(lx-3,ly-15,tw+6,17);
+      ctx.fillStyle=stroke;ctx.fillText(label,lx,ly);
+    }
+    ctx.restore();
   }
   const showPresets=isPressed("presets");
   const presetMarkers=showPresets?screen.filter(q=>q.p.preset):[];
@@ -1180,13 +1242,15 @@ function render() {
     (oversize?oversize+" exceed their maximum payload; "+(chart==="rateBudget"?"airtime values are extrapolated. ":"dashed outlines show extrapolated airtime. "):"")+
     (theoretical?"Below-minimum payloads use theoretical airtime. ":"")+
     (outside?"Use Fit detail to include points outside the current axes. ":"")+
-    (view==="detail"?"Detail axes locked until Fit detail or another zoom. ":"")+"Solid: tabulated reference · hollow: estimated or theoretical.";
+    (view==="detail"?"Detail axes locked until Fit detail or another zoom. ":"")+"Solid: tabulated reference · hollow: estimated or theoretical."+
+    (showShannon?" Dashed line: Shannon-Hartley limit with unlimited bandwidth; hover or select a setting to see the bound at its bandwidth.":"");
 }
 function updateInspector(p) {
   $("out-rate").textContent=p?formatRate(p.rate):"—";
   $("out-budget").textContent=p?db(p.budget):"—";
   $("out-air").textContent=p?formatAir(p.air)+(p.oversize||p.short?" *":""):"—";
-  $("out-detail").textContent=p?describe(p)+" | Sensitivity "+p.sens.toFixed(1)+" dBm ("+(p.measured?"published reference":"estimated")+") · Payload "+p.min+"–"+p.limit+" B. "+p.source+(p.txNote?" · "+p.txNote+" Link budget uses the common band TX setting.":"")+(p.preset?" · Meshtastic preamble ("+(p.family.band==="sub"?16:12)+" symbols): "+formatAir(loraToa(p.sf,p.bw,p.cr,p.ldro,p.bytes,p.family.band==="sub"?16:12))+" for the same PHY payload.":"")+(p.oversize?" · Above maximum payload; extrapolated single-packet airtime.":p.short?" · Below the specified minimum; theoretical airtime.":"")+(p.air>txThreshold()?" · Above TX time threshold.":""):
+  $("out-gap").textContent=p?db(p.gap):"—";
+  $("out-detail").textContent=p?describe(p)+" | Sensitivity "+p.sens.toFixed(1)+" dBm ("+(p.measured?"published reference":"estimated")+") · Payload "+p.min+"–"+p.limit+" B. Shannon limit "+p.shannon.toFixed(1)+" dBm "+(p.bwHz?"at "+formatHz(p.bwHz):"with unlimited bandwidth")+" ("+db(p.gap)+" gap); Eb/N0 at sensitivity "+db(p.ebn0)+" vs. −1.6 dB ultimate. "+p.source+(p.txNote?" · "+p.txNote+" Link budget uses the common band TX setting.":"")+(p.preset?" · Meshtastic preamble ("+(p.family.band==="sub"?16:12)+" symbols): "+formatAir(loraToa(p.sf,p.bw,p.cr,p.ldro,p.bytes,p.family.band==="sub"?16:12))+" for the same PHY payload.":"")+(p.oversize?" · Above maximum payload; extrapolated single-packet airtime.":p.short?" · Below the specified minimum; theoretical airtime.":"")+(p.air>txThreshold()?" · Above TX time threshold.":""):
     "Hover over a setting to view it, or click to keep it selected. Use the selector to inspect overlapping points.";
 }
 function nearest(x,y) {
@@ -1273,7 +1337,7 @@ canvas.addEventListener("pointermove",event=>{
   if(next!==hoverId){hoverId=next;render();updateInspector(q?q.p:plotted.find(p=>p.id===selectedId));}
   const tip=$("tooltip");
   if(!q){tip.hidden=true;return;}
-  tip.hidden=false;tip.textContent=describe(q.p)+" | "+formatRate(q.p.rate)+" · "+db(q.p.budget)+" · "+formatAir(q.p.air)+(q.p.oversize?" (extrapolated)":q.p.short?" (theoretical)":"");
+  tip.hidden=false;tip.textContent=describe(q.p)+" | "+formatRate(q.p.rate)+" · "+db(q.p.budget)+" · "+formatAir(q.p.air)+(q.p.oversize?" (extrapolated)":q.p.short?" (theoretical)":"")+" · "+db(q.p.gap)+" from Shannon";
   tip.style.left=Math.max(0,Math.min(x+12,rect.width-tip.offsetWidth-5))+"px";
   tip.style.top=Math.max(0,Math.min(y+12,rect.height-tip.offsetHeight-5))+"px";
 });
@@ -1293,8 +1357,8 @@ canvas.addEventListener("keydown",event=>{
   select(screen[next].p.id);
 });
 $("export").onclick=()=>{
-  const head=["Method","Chip","Configuration","Meshtastic preset","PHY bit rate (bps)","Sensitivity (dBm)","Sensitivity reference","Link budget (dB)","Payload (B)","Airtime (ms)","Payload validity","Min payload (B)","Max payload (B)","TX time threshold (ms)","Exceeds TX time threshold","Source"];
-  const rows=plotted.map(p=>[p.family.name,p.chip,p.setting,p.preset??"",p.rate,p.sens,p.measured?"Published":"Estimated",p.budget,p.bytes,p.air,payloadStatus(p),p.min,p.limit,txThreshold(),p.air>txThreshold(),p.source]);
+  const head=["Method","Chip","Configuration","Meshtastic preset","PHY bit rate (bps)","Sensitivity (dBm)","Sensitivity reference","Link budget (dB)","Payload (B)","Airtime (ms)","Payload validity","Min payload (B)","Max payload (B)","TX time threshold (ms)","Exceeds TX time threshold","Shannon bandwidth (Hz)","Shannon limit sensitivity (dBm)","Gap to Shannon (dB)","Eb/N0 at sensitivity (dB)","Source"];
+  const rows=plotted.map(p=>[p.family.name,p.chip,p.setting,p.preset??"",p.rate,p.sens,p.measured?"Published":"Estimated",p.budget,p.bytes,p.air,payloadStatus(p),p.min,p.limit,txThreshold(),p.air>txThreshold(),p.bwHz??"Unlimited",p.shannon,p.gap,p.ebn0,p.source]);
   const csv=[head,...rows].map(row=>row.map(v=>'"'+String(v).replaceAll('"','""')+'"').join(",")).join("\r\n");
   const url=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));
   const a=document.createElement("a");a.href=url;a.download="radio-modulation-comparison.csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
