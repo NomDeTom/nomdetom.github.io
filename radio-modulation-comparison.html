@@ -209,6 +209,8 @@
   a:not(.action-btn) { color:var(--accent); text-decoration:none; }
   a:not(.action-btn):hover { text-decoration:underline; }
   .chip.selected, .chip.selected:hover { color:var(--chip-selected-text); }
+  .action-btn:disabled, .action-btn:disabled:hover { color:var(--disabled); border-color:var(--border); cursor:not-allowed; opacity:.7; }
+  .chip:disabled, .chip:disabled:hover { color:var(--disabled); border-color:var(--border); background:transparent; }
   .fields { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:0.8rem; align-items:end; }
   .payload-controls { display:grid; grid-template-columns:180px 195px minmax(0,1fr); gap:.8rem; align-items:end; }
   .fields label,.payload-controls label { font-size:.88rem; }
@@ -243,6 +245,7 @@
   canvas { width:100%; height:100%; display:block; touch-action:pan-y; }
   .tooltip { position:absolute; pointer-events:none; z-index:1; max-width:min(280px,85%); background:var(--panel-bg); border:1px solid var(--border); padding:.55rem .7rem; font-size:.8rem; box-shadow:0 3px 12px #0002; }
   .tooltip[hidden] { display:none; }
+  .status p { margin:0 0 .15rem; }
   .status { min-height:3.5em; font-size:.85rem; color:var(--muted); margin:.4rem 0; }
   .inspector { display:grid; grid-template-columns:minmax(200px,1.4fr) repeat(4,minmax(100px,1fr)); gap:.6rem; align-items:stretch; }
   .value { border:1px solid var(--border); padding:.7rem; min-width:0; }
@@ -337,6 +340,8 @@
       <button type="button" id="published" class="chip" aria-pressed="false">Published sensitivity only</button>
       <button type="button" id="presets" class="chip" aria-pressed="false">Highlight Meshtastic presets</button>
       <button type="button" id="shannon" class="chip selected" aria-pressed="true">Shannon limit</button>
+      <button type="button" id="pareto" class="chip" aria-pressed="false">Pareto front</button>
+      <button type="button" id="overhead" class="chip selected" aria-pressed="true">Zero overhead</button>
     </div>
   </section>
 
@@ -352,6 +357,8 @@
         <button id="detail" class="chip" aria-pressed="false">Detail</button>
         <span class="zoom-actions">
           <button id="zoom-region" class="chip" aria-pressed="false">Zoom region</button>
+          <button id="zoom-out" class="action-btn" type="button" aria-label="Zoom out" title="Zoom out from the middle of the chart (− key)">−</button>
+          <button id="zoom-in" class="action-btn" type="button" aria-label="Zoom in" title="Zoom in on the middle of the chart (+ key)">+</button>
           <button id="fit" class="action-btn">Fit detail</button>
           <span class="hint" id="zoom-hint" hidden>Drag a box or along one axis with Zoom region. Fit detail frames the active settings.</span>
         </span>
@@ -366,7 +373,7 @@
       </div>
     </div>
     <div class="chart-wrap" id="chart-wrap">
-      <canvas id="chart" tabindex="0" aria-label="Radio comparison scatter plot. Hover or click settings, or use left and right arrow keys to inspect points."></canvas>
+      <canvas id="chart" tabindex="0" aria-label="Radio comparison scatter plot. Hover or click settings, or use left and right arrow keys to inspect points. Plus and minus zoom."></canvas>
       <div class="tooltip" id="tooltip" hidden></div>
     </div>
     <div class="status" id="chart-status" aria-live="polite"></div>
@@ -399,7 +406,9 @@
         <li><strong>Wi-Fi (ESP32-C5, 2.4 and 5 GHz):</strong> Published 802.11a/b/g, HT20/40 MCS0–7, VHT20 MCS0–7, and HE20 MCS0–9 (2.4 GHz) or MCS0–7 (5 GHz) modes are shown, covering the chipset sensitivity tables. One spatial stream is used. DSSS/CCK uses 192/96 µs long/short preambles; OFDM uses 20 µs, HT mixed 36 µs, VHT 40 µs and HE SU 43.2/44/52 µs for the modeled guard intervals. Airtime includes a four-byte FCS, 16 service bits and 6 tail bits for OFDM, symbol rounding, 2.4 GHz signal extension, and a single MPDU delimiter/padding for VHT/HE. HE is a BCC-based airtime approximation with zero optional packet extension. The comparison uses a conventional single MPDU cap of 2,346 bytes including FCS (2,342 B in the payload field); multi-frame aggregation and larger negotiated MPDUs use different limits. Channel access, acknowledgements and IP/network overhead are excluded.</li>
         <li><strong>Wi-Fi HaLow (MM6108):</strong> All published module rate/BW pairs (1/2/4/8 MHz, MCS0–7 plus 1 MHz MCS10), with 8 µs and 4 µs guard intervals. MCS10 repeats BPSK 1/2 for 150 or 166.7 kbps. The BCC airtime model uses 560 µs preamble at 1 MHz or 240 µs short preamble at wider bandwidths, 40/36 µs data symbols, eight service bits, six encoder-tail bits and four FCS bytes. A non-aggregated 511-byte PSDU accommodates 507 bytes before FCS. Above that, a single-MPDU aggregate is modeled if its 511-symbol limit permits a larger frame, adding a four-byte delimiter and four-byte alignment, capped at the conventional Wi-Fi single-MPDU limit. Sensitivities are the module’s published 10% PER figures for 1000-byte test packets; one sensitivity per MCS/BW is used for both GIs.</li>
       </ul>
-      <p><strong>Shannon-Hartley limit:</strong> capacity is C = B log<sub>2</sub>(1 + S/N) with noise N = kTB. Solving for the weakest signal that can carry the effective bit rate R in bandwidth B gives S<sub>min</sub> = −174 dBm/Hz + NF + 10 log<sub>10</sub>(B (2<sup>R/B</sup> − 1)). As B → ∞ this tends to −174 dBm/Hz + NF + 10 log<sub>10</sub>(R ln 2), i.e. E<sub>b</sub>/N<sub>0</sub> = −1.59 dB, the ultimate limit for any modulation and coding. With the Shannon limit option on, the bit rate vs. link budget chart draws that unlimited-bandwidth bound as a dashed line for each band's TX power. No setting can lie above its own band's line, but it may lie above the line of a band with lower TX power, which does not apply to it. Hovering or selecting a setting highlights its band's line, fades the others and adds the tighter bound for that setting's bandwidth. The <em>gap to Shannon</em> is the setting's sensitivity minus S<sub>min</sub> at its bandwidth. It lumps together the receiver noise figure, implementation loss, the modulation and coding's distance from capacity and the error-rate criterion of the sensitivity test, so it is a figure of merit rather than a pure coding gain. Bandwidths used: LoRa BW; FLRC and SX1280 (G)FSK RX bandwidth; Bluetooth LE symbol rate (1 MHz, or 2 MHz for LE 2M); 802.15.4 chip rate; regional Zigbee GFSK by Carson's rule (2Δf + R); Wi-Fi channel width (22 MHz for 802.11b); HaLow channel width. LR2021 continuous-rate (G)FSK has no fixed bandwidth, so it is compared with the unlimited-bandwidth bound. The noise figure defaults to 0 dB (an ideal receiver at 290 K).</p>
+      <p><strong>Shannon-Hartley limit:</strong> capacity is C = B log<sub>2</sub>(1 + S/N) with noise N = kTB. Solving for the weakest signal that can carry the effective bit rate R in bandwidth B gives S<sub>min</sub> = −174 dBm/Hz + NF + 10 log<sub>10</sub>(B (2<sup>R/B</sup> − 1)). As B → ∞ this tends to −174 dBm/Hz + NF + 10 log<sub>10</sub>(R ln 2), i.e. E<sub>b</sub>/N<sub>0</sub> = −1.59 dB, the ultimate limit for any modulation and coding. With the Shannon limit option on, the bit rate vs. link budget chart draws that unlimited-bandwidth bound as a dashed line for each band's TX power. At a noise figure of 0 dB, no setting can lie above its own band's line (a noise figure above a radio's real one can put its settings over the line), but it may lie above the line of a band with lower TX power, which does not apply to it. Hovering or selecting a setting highlights its band's line, fades the others and adds the tighter bound for that setting's bandwidth. The airtime vs. link budget chart draws the same bounds with R = 8n / T for an n-byte payload sent in airtime T, so points there are further from the line by the cost of framing overhead; it needs a payload above 0 bytes. The <em>gap to Shannon</em> uses the bit rate, not the airtime, and so excludes that overhead. It is the setting's sensitivity minus S<sub>min</sub> at its bandwidth. It lumps together the receiver noise figure, implementation loss, the modulation and coding's distance from capacity and the error-rate criterion of the sensitivity test, so it is a figure of merit rather than a pure coding gain. Bandwidths used: LoRa BW; FLRC and SX1280 (G)FSK RX bandwidth; Bluetooth LE symbol rate (1 MHz, or 2 MHz for LE 2M); 802.15.4 chip rate; regional Zigbee GFSK by Carson's rule (2Δf + R); Wi-Fi channel width (22 MHz for 802.11b); HaLow channel width. LR2021 continuous-rate (G)FSK has no fixed bandwidth, so it is compared with the unlimited-bandwidth bound. The noise figure defaults to 0 dB (an ideal receiver at 290 K).</p>
+      <p><strong>Pareto front:</strong> the settings that no other setting in the same band beats on both axes. On the bit rate chart, nothing else in the band is at least as fast with at least as much link budget and better on one of the two; on the airtime chart, the same applies to shorter airtime. The stepped line shows the best link budget available at each bit rate or airtime. It is drawn on the two link budget charts, one line per band, because TX power differs by band. It covers only the settings selected by the filters and includes estimated sensitivities unless Published sensitivity only is on. The airtime front leaves out payloads outside a setting's limits. The front does not account for occupied bandwidth, so a wide setting can displace a narrow one that uses less spectrum. Settings that are off the front can still be the better choice where bandwidth, regulations or the available chipset matter.</p>
+      <p><strong>Zero overhead:</strong> on the bit rate vs. airtime chart, the dashed line is T = 8n / R, the time an n-byte payload would take at bit rate R with no preamble, headers, CRC or padding. The distance above it is time spent on framing. It follows from the definition of bit rate and is not a Shannon limit.</p>
       <p><strong>Meshtastic presets:</strong> Highlighted diamonds correspond to the SF, BW, CR and automatic LDRO combinations from the <a href="https://github.com/meshtastic/firmware/blob/master/src/mesh/MeshRadio.h">firmware preset table</a>, including Long Slow and the regional Lite, Narrow and Tiny presets. The overlay follows the current chipset and setting filters. Coordinates use the common LoRa packet framing described above for comparability. Hover or select a preset to see airtime using the firmware’s 16-symbol sub-GHz or 12-symbol 2.4 GHz preamble for the same PHY payload.</p>
       <p><strong>Sensitivity conditions differ:</strong> LR2021 LoRa is specified at 1% PER with 64-byte packets, SX1280 LoRa/FLRC at 1% PER with 10-byte test payloads, LR2021 FSK anchors at 0.1% BER, BLE at 30.8% PER, and LR2021, ESP32-C5, EFR32MG24 and AT86RF212B 802.15.4 at 1% PER with 20-byte test packets. CC1352P regional FSK uses 1% PER with 127-byte test payloads. ESP32-C5 Wi-Fi uses 8% PER for 802.11b and 10% PER for OFDM PHYs. HaLow uses 10% PER with 1000-byte test packets. A point's sensitivity is held constant when packet length changes. These thresholds cannot be interpreted as equivalent packet reliability.</p>
       <p><strong>References</strong></p>
@@ -752,6 +761,25 @@ function currentSettings() {
       shannon,gap:p.sens-shannon,ebn0:p.sens-(thermalNoise+nf+10*Math.log10(p.rate))};
   });
 }
+// Settings that no other setting in their band beats on both link budget and bit rate (or airtime), best rate/airtime first.
+function paretoFronts(points,key) {
+  const sign=key==="rate"?-1:1,fronts=new Map();
+  for(const band of Object.keys(bandNames)){
+    const sorted=points.filter(p=>p.family.band===band&&(key==="rate"||!(p.oversize||p.short)))
+      .sort((a,b)=>sign*(a[key]-b[key])||b.budget-a.budget);
+    const front=[];
+    for(const p of sorted){
+      const last=front.at(-1);
+      const tied=last&&Math.abs(p[key]-last[key])<=1e-9*last[key];
+      if(!last||p.budget>last.budget+1e-9){
+        if(tied)while(front.length&&Math.abs(front.at(-1)[key]-p[key])<=1e-9*p[key])front.pop();
+        front.push(p);
+      }else if(tied&&Math.abs(p.budget-last.budget)<=1e-9)front.push(p);
+    }
+    if(front.length)fronts.set(band,front);
+  }
+  return fronts;
+}
 function color(f) { return document.documentElement.dataset.theme==="dark"?f.dark:f.color; }
 function isPressed(id) {return $(id).getAttribute("aria-pressed")==="true";}
 function setPressed(button,active) {
@@ -777,7 +805,7 @@ for(const f of families) {
   });
   familyButtons.set(f.id,btn); $("methods").append(btn);
 }
-for(const id of ["points","envelopes","split","published","presets","shannon"]){
+for(const id of ["points","envelopes","split","published","presets","shannon","pareto","overhead"]){
   $(id).addEventListener("click",()=>{
     setPressed($(id),!isPressed(id));
     if(id==="published")refresh();
@@ -870,6 +898,17 @@ for(const [i,id] of ["x-scale","y-scale"].entries()){
     button.addEventListener("click",()=>changeScale(i,button.dataset.scale));
   }
 }
+// Reference lines that mean nothing on the current chart are greyed out; their on/off state is kept.
+function updateLineControls() {
+  const names={rateBudget:"Bit rate vs. link budget",airBudget:"Airtime vs. link budget",rateAir:"Bit rate vs. airtime"};
+  const charts={shannon:["rateBudget","airBudget"],pareto:["rateBudget","airBudget"],overhead:["rateAir"]};
+  for(const [id,valid] of Object.entries(charts)){
+    const wrongChart=!valid.includes(chart),noPayload=id!=="pareto"&&chart!=="rateBudget"&&payload()===0;
+    $(id).disabled=wrongChart||noPayload;
+    $(id).title=wrongChart?"Only on: "+valid.map(c=>names[c]).join(", "):noPayload?"Needs a payload above 0 bytes":"";
+  }
+}
+function lineActive(id) {return !$(id).disabled&&isPressed(id);}
 function updateAxisControls() {
   for(const [i,id] of ["x-scale","y-scale"].entries()){
     const key=chartSpecs[chart][i];
@@ -880,6 +919,29 @@ function updateAxisControls() {
     }
   }
 }
+// Zoom about the chart centre. Zooming out stops at the full axes, or at the current view where that already goes further.
+function zoomedDomain(factor) {
+  const full=fullDomain();
+  return domain.map(([low,high],i)=>{
+    const middle=(low+high)/2,half=(high-low)/2*factor;
+    return [Math.max(Math.min(full[i][0],low),middle-half),Math.min(Math.max(full[i][1],high),middle+half)];
+  });
+}
+function canZoom(factor) {
+  const next=zoomedDomain(factor);
+  return next.every(usableRange)&&next.some((range,i)=>range.some((v,j)=>Math.abs(v-domain[i][j])>1e-9*(domain[i][1]-domain[i][0])));
+}
+function zoomBy(factor) {
+  if(!canZoom(factor))return;
+  const keys=chartSpecs[chart],ranges=zoomedDomain(factor).map((range,i)=>range.map(v=>inverse(keys[i],v)));
+  preserveScalesForDetail();
+  delete detailLogFloor[chart];
+  details[chart]=ranges;
+  setView("detail");
+}
+const zoomStep=1.5;
+$("zoom-in").onclick=()=>zoomBy(1/zoomStep);
+$("zoom-out").onclick=()=>zoomBy(zoomStep);
 function setZoomMode(on) {
   zoomMode=on;zoomDrag=null;
   setPressed($("zoom-region"),on);
@@ -902,6 +964,8 @@ function refresh() {
   $("inspect").value=selectedId;
   domain=currentDomain();
   updateAxisControls();
+  updateLineControls();
+  $("zoom-in").disabled=!canZoom(1/zoomStep);$("zoom-out").disabled=!canZoom(zoomStep);
   updateInspector(visible.find(p=>p.id===selectedId));
   updateThresholdSummary();
   render();
@@ -1158,23 +1222,27 @@ function render() {
       ctx.fillStyle=text;ctx.fillText(label,labelX,labelY);ctx.restore();
     }
   }
-  const showShannon=chart==="rateBudget"&&isPressed("shannon"),shannonLabels=[];
+  const showShannon=lineActive("shannon"),showOverhead=lineActive("overhead"),lineLabels=[],payloadBits=8*payload();
+  const drawCurve=(valueAt,label,stroke,dash,{alpha=1,width=1.6,labelAt="end"}={})=>{
+    ctx.save();ctx.globalAlpha=alpha;ctx.setLineDash(dash);ctx.strokeStyle=stroke;ctx.lineWidth=width;ctx.beginPath();
+    let started=false,anchor=null;
+    const floor=pad.t+ph-(labelAt==="below"?30:4);
+    for(let x=pad.l;x<=w-pad.r+1;x+=2){
+      const value=inverse(xkey,xr[0]+(x-pad.l)/pw*(xr[1]-xr[0]));
+      const y=value>0?sy(transform(ykey,valueAt(value))):NaN;
+      if(!Number.isFinite(y)){started=false;continue;}
+      const yc=Math.max(-1e4,Math.min(1e4,y));
+      if(started)ctx.lineTo(x,yc);else{ctx.moveTo(x,yc);started=true;}
+      if(y>=pad.t+18&&y<=floor&&(labelAt!=="start"||!anchor)&&(!(labelAt>=0)||!anchor||anchor.x<labelAt))anchor={x,y};
+    }
+    ctx.stroke();ctx.restore();
+    if(anchor&&labelAt==="below")anchor.y+=24;
+    if(anchor)lineLabels.push({label,stroke,anchor,alpha});
+  };
+  if(showOverhead)drawCurve(rate=>payloadBits/rate*1000,"Zero overhead · "+payload().toLocaleString()+" B",text,[8,4],{labelAt:"below"});
   if(showShannon){
-    const drawShannon=(budgetAt,label,stroke,dash,alpha=1,width=1.6)=>{
-      ctx.save();ctx.globalAlpha=alpha;ctx.setLineDash(dash);ctx.strokeStyle=stroke;ctx.lineWidth=width;ctx.beginPath();
-      let started=false,anchor=null;
-      for(let x=pad.l;x<=w-pad.r+1;x+=2){
-        const rate=inverse(xkey,xr[0]+(x-pad.l)/pw*(xr[1]-xr[0]));
-        const y=rate>0?sy(transform(ykey,budgetAt(rate))):NaN;
-        if(!Number.isFinite(y)){started=false;continue;}
-        const yc=Math.max(-1e4,Math.min(1e4,y));
-        if(started)ctx.lineTo(x,yc);else{ctx.moveTo(x,yc);started=true;}
-        if(y>=pad.t+18&&y<=pad.t+ph-4)anchor={x,y};
-      }
-      ctx.stroke();ctx.setLineDash([]);
-      if(anchor)shannonLabels.push({label,stroke,anchor,alpha});
-      ctx.restore();
-    };
+    // On the airtime chart the bound is for the payload alone: 8n bits in the airtime (ms).
+    const rateAt=xkey==="air"?ms=>payloadBits/ms*1000:rate=>rate;
     const powers=bandPowers(),gain=numberInput("gain",0),nf=numberInput("nf",0),lines=new Map();
     for(const band of Object.keys(bandNames)){
       if(!plotted.some(p=>p.family.band===band))continue;
@@ -1186,14 +1254,22 @@ function render() {
     const focus=plotted.find(p=>p.id===(hoverId||selectedId));
     const focusTx=focus?powers[focus.family.band]:null;
     const ordered=[...lines].sort(([a],[b])=>(a===focusTx)-(b===focusTx));
+    // Rising lines on the airtime chart: spread labels along the left, where there are no points.
+    const byPower=[...lines.keys()].sort((a,b)=>b-a);
     for(const [tx,names] of ordered){
       const own=tx===focusTx;
-      drawShannon(r=>tx+gain-shannonSensitivity(r,null,nf),
-        "Shannon limit (B → ∞) · "+names.join(" / ")+" "+tx+" dBm"+(own?" · this setting's band":""),
-        own?color(focus.family):text,own?[10,3]:[8,4],focus&&!own?0.3:1,own?2.4:1.6);
+      drawCurve(v=>tx+gain-shannonSensitivity(rateAt(v),null,nf),
+        "Shannon · "+names.join(" / ")+" "+tx+" dBm",
+        own?color(focus.family):text,own?[10,3]:[8,4],{alpha:focus&&!own?0.3:1,width:own?2.4:1.6,labelAt:xkey==="air"?pad.l+155*(pw<600?1:byPower.indexOf(tx)+1):"end"});
     }
-    if(focus?.bwHz)drawShannon(r=>focus.budget+focus.sens-shannonSensitivity(r,focus.bwHz,nf),
-      "Shannon limit at "+formatHz(focus.bwHz),color(focus.family),[3,3]);
+    if(xkey==="air"&&pw<600&&lineLabels.length){
+      // Too narrow to spread: stack the labels above the top line, in the same order as the lines.
+      lineLabels.sort((a,b)=>b.anchor.y-a.anchor.y);
+      const top=lineLabels.at(-1).anchor;
+      for(const item of lineLabels)item.anchor=top;
+    }
+    if(focus?.bwHz)drawCurve(v=>focus.budget+focus.sens-shannonSensitivity(rateAt(v),focus.bwHz,nf),
+      "Shannon at "+formatHz(focus.bwHz),color(focus.family),[3,3],{labelAt:xkey==="air"?"start":"end"});
   }
   if(isPressed("envelopes")){
     const groups=new Map();
@@ -1214,11 +1290,25 @@ function render() {
     ctx.strokeStyle=shade+"b0";ctx.fillStyle=shade;ctx.lineWidth=1;
     if(solid)ctx.fill();else ctx.stroke();
   }
-  if(shannonLabels.length){
+  const showPareto=lineActive("pareto");
+  if(showPareto){
+    const focus=plotted.find(p=>p.id===(hoverId||selectedId));
+    for(const [band,front] of paretoFronts(plotted,xkey)){
+      const own=focus?.family.band===band,stroke=own?color(focus.family):text,alpha=focus&&!own?0.35:1;
+      const at=front.map(p=>({x:sx(transform(xkey,p[xkey])),y:sy(transform(ykey,p.budget))}));
+      ctx.save();ctx.globalAlpha=alpha;ctx.lineJoin="round";ctx.beginPath();ctx.moveTo(at[0].x,at[0].y);
+      for(let i=1;i<at.length;i++){ctx.lineTo(at[i].x,at[i-1].y);ctx.lineTo(at[i].x,at[i].y);}
+      ctx.strokeStyle=panel;ctx.lineWidth=own?5:4;ctx.stroke();
+      ctx.strokeStyle=stroke;ctx.lineWidth=own?2.6:1.8;ctx.stroke();ctx.restore();
+      const inView=at.filter(q=>q.x>=pad.l&&q.x<=w-pad.r&&q.y>=pad.t+18&&q.y<=pad.t+ph);
+      if(inView.length)lineLabels.push({label:"Pareto · "+bandNames[band],stroke,anchor:inView.at(-1),alpha});
+    }
+  }
+  if(lineLabels.length){
     // Labels sit above the points; stack them upwards so parallel bounds stay readable.
     ctx.save();ctx.font="12px Segoe UI, Helvetica, Arial, sans-serif";ctx.textAlign="left";ctx.textBaseline="bottom";
     const placed=[];
-    for(const {label,stroke,anchor,alpha} of [...shannonLabels].sort((a,b)=>b.alpha-a.alpha)){
+    for(const {label,stroke,anchor,alpha} of [...lineLabels].sort((a,b)=>b.alpha-a.alpha)){
       ctx.globalAlpha=alpha;
       const tw=ctx.measureText(label).width,lx=Math.max(pad.l+4,Math.min(anchor.x-tw-6,w-pad.r-tw-4));
       let ly=anchor.y-5;
@@ -1247,12 +1337,32 @@ function render() {
   }
   ctx.restore();
   const outside=plotted.length-screen.length, oversize=visible.filter(p=>p.oversize).length, theoretical=plotted.filter(p=>p.short).length;
-  $("chart-status").textContent=(showPresets?presetMarkers.length+" Meshtastic configurations highlighted by diamonds. ":"")+screen.length.toLocaleString()+" of "+plotted.length.toLocaleString()+" settings in view · "+plotted.filter(p=>p.measured).length+" with tabulated reference sensitivity. "+
-    (oversize?oversize+" exceed their maximum payload; "+(chart==="rateBudget"?"airtime values are extrapolated. ":"dashed outlines show extrapolated airtime. "):"")+
-    (theoretical?"Below-minimum payloads use theoretical airtime. ":"")+
-    (outside?"Use Fit detail to include points outside the current axes. ":"")+
-    (view==="detail"?"Detail axes locked until Fit detail or another zoom. ":"")+"Solid: tabulated reference · hollow: estimated or theoretical."+
-    (showShannon?" Dashed lines: Shannon-Hartley limit with unlimited bandwidth, one per band TX power; a setting is bounded only by its own band's line. Hover or select a setting to highlight that line and show the bound at its bandwidth.":"");
+  const notes=[["",[
+    screen.length.toLocaleString()+" of "+plotted.length.toLocaleString()+" settings in view · "+plotted.filter(p=>p.measured).length+" with tabulated reference sensitivity.",
+    showPresets?presetMarkers.length+" Meshtastic configurations highlighted by diamonds.":"",
+    oversize?oversize+" exceed their maximum payload; "+(chart==="rateBudget"?"airtime values are extrapolated.":"dashed outlines show extrapolated airtime."):"",
+    theoretical?"Below-minimum payloads use theoretical airtime.":"",
+    outside?"Use Fit detail to include points outside the current axes.":"",
+    view==="detail"?"Detail axes locked until Fit detail or another zoom.":""
+  ].filter(Boolean).join(" ")],
+  ["Dots:","solid = tabulated reference · hollow = estimated or theoretical."]];
+  if(showShannon)notes.push(
+    ["Dashed lines:","Shannon-Hartley limit "+(xkey==="air"?"for this payload ":"")+"with unlimited bandwidth, one per band TX power. Compare a setting only with its own band's line."+
+      (xkey==="air"?" Distances here include framing overhead; the Gap to Shannon limit box does not.":"")],
+    ["Dotted curve:","the limit at one setting's bandwidth. Hover or select a setting to show it."]);
+  if(showOverhead)notes.push(["Dashed line:","zero overhead, the payload bits divided by the bit rate. The distance above it is time spent on framing."]);
+  if(showPareto)notes.push(["Stepped lines:","Pareto front, one per band. No other visible setting in the band beats these on both "+(xkey==="rate"?"bit rate":"airtime")+" and link budget. Bandwidth used is not considered."]);
+  // Rewrite only on change, so hovering does not repeat the live-region announcement.
+  const status=$("chart-status"),statusKey=JSON.stringify(notes);
+  if(status.dataset.key!==statusKey){
+    status.dataset.key=statusKey;
+    status.replaceChildren(...notes.map(([head,body])=>{
+      const line=document.createElement("p");
+      if(head){const strong=document.createElement("strong");strong.textContent=head;line.append(strong," ");}
+      line.append(body);
+      return line;
+    }));
+  }
 }
 function updateInspector(p) {
   $("out-rate").textContent=p?formatRate(p.rate):"—";
@@ -1359,6 +1469,9 @@ canvas.addEventListener("click",event=>{
 });
 canvas.addEventListener("keydown",event=>{
   if(event.key==="Escape"&&zoomMode){setZoomMode(false);render();return;}
+  if(["+","=","-"].includes(event.key)&&!event.ctrlKey&&!event.metaKey&&!event.altKey){
+    event.preventDefault();zoomBy(event.key==="-"?zoomStep:1/zoomStep);return;
+  }
   if(!["ArrowLeft","ArrowRight","Home","End"].includes(event.key)||!screen.length)return;
   event.preventDefault();
   const i=screen.findIndex(q=>q.p.id===selectedId);
@@ -1366,8 +1479,9 @@ canvas.addEventListener("keydown",event=>{
   select(screen[next].p.id);
 });
 $("export").onclick=()=>{
-  const head=["Method","Chip","Configuration","Meshtastic preset","PHY bit rate (bps)","Sensitivity (dBm)","Sensitivity reference","Link budget (dB)","Payload (B)","Airtime (ms)","Payload validity","Min payload (B)","Max payload (B)","TX time threshold (ms)","Exceeds TX time threshold","Shannon bandwidth (Hz)","Shannon limit sensitivity (dBm)","Gap to Shannon (dB)","Eb/N0 at sensitivity (dB)","Source"];
-  const rows=plotted.map(p=>[p.family.name,p.chip,p.setting,p.preset??"",p.rate,p.sens,p.measured?"Published":"Estimated",p.budget,p.bytes,p.air,payloadStatus(p),p.min,p.limit,txThreshold(),p.air>txThreshold(),p.bwHz??"Unlimited",p.shannon,p.gap,p.ebn0,p.source]);
+  const head=["Method","Chip","Configuration","Meshtastic preset","PHY bit rate (bps)","Sensitivity (dBm)","Sensitivity reference","Link budget (dB)","Payload (B)","Airtime (ms)","Payload validity","Min payload (B)","Max payload (B)","TX time threshold (ms)","Exceeds TX time threshold","Shannon bandwidth (Hz)","Shannon limit sensitivity (dBm)","Gap to Shannon (dB)","Eb/N0 at sensitivity (dB)","On Pareto front (bit rate vs. link budget)","Source"];
+  const onFront=new Set([...paretoFronts(plotted,"rate").values()].flat());
+  const rows=plotted.map(p=>[p.family.name,p.chip,p.setting,p.preset??"",p.rate,p.sens,p.measured?"Published":"Estimated",p.budget,p.bytes,p.air,payloadStatus(p),p.min,p.limit,txThreshold(),p.air>txThreshold(),p.bwHz??"Unlimited",p.shannon,p.gap,p.ebn0,onFront.has(p),p.source]);
   const csv=[head,...rows].map(row=>row.map(v=>'"'+String(v).replaceAll('"','""')+'"').join(",")).join("\r\n");
   const url=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));
   const a=document.createElement("a");a.href=url;a.download="radio-modulation-comparison.csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
