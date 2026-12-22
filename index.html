@@ -100,7 +100,7 @@
 
       .calc-grid {
         display: grid;
-        grid-template-columns: repeat(3, 1fr);
+        grid-template-columns: repeat(4, 1fr);
         gap: 1.25rem 2rem;
         align-items: start;
       }
@@ -113,6 +113,12 @@
         color: var(--muted);
         border-bottom: 1px solid var(--border);
         padding-bottom: 0.3rem;
+      }
+
+      @media (max-width: 860px) {
+        .calc-grid {
+          grid-template-columns: repeat(2, 1fr);
+        }
       }
 
       @media (max-width: 560px) {
@@ -152,7 +158,7 @@
       </section>
 
       <section>
-        <h2>Tiny Calculators</h2>
+        <h2>Tiny Calculators and Tools</h2>
         <div class="calc-grid">
           <div class="calc-group">
             <h3>Power</h3>
@@ -187,26 +193,32 @@
             <h3>RF</h3>
             <ul>
               <li><a href="lora-airtime-calculator.html">LoRa Airtime Calculator</a></li>
-              <li><a href="lora-frame-structure-visualiser.html">LoRa Frame Structure Visualiser (chirps, timing &amp; audio)</a></li>
-              <li><a href="lora-frequency-slot-explorer.html">LoRa Frequency Slot Explorer (Meshtastic band space &amp; slots)</a></li>
-              <li><a href="lora-iq-viewer.html">LoRa I/Q Viewer (waterfall, dechirp, carrier and timing)</a></li>
-              <li><a href="meshtastic-nodeid-tool.html">Meshtastic Node ID Tool</a></li>
-              <li><a href="meshtastic-url-tool.html">Meshtastic URL &amp; QR Tool</a></li>
-              <li><a href="meshtasticd-pinout-map.html">meshtasticd Pinout Map (config.d YAML to Pi header)</a></li>
-              <li><a href="radio-modulation-comparison.html">Radio Modulation Comparison (LoRa, FLRC, GFSK &amp; BLE bit rate, link budget, airtime)</a></li>
-              <li><a href="rf-power-meter-v3-reader.html">USB RF Power Meter V3 Reader (Web Serial)</a></li>
+              <li><a href="lora-frame-structure-visualiser.html" title="Chirps, timing and audio">LoRa Frame Visualiser</a></li>
+              <li><a href="lora-iq-viewer.html" title="Waterfall, dechirp, carrier and timing">LoRa I/Q Viewer</a></li>
+              <li><a href="radio-modulation-comparison.html" title="Bit rate, link budget and airtime for LoRa, FLRC, GFSK, Bluetooth, Zigbee and Wi-Fi">Radio Modulation Comparison</a></li>
+              <li><a href="rf-power-meter-v3-reader.html" title="For the RF Power Meter V3, over Web Serial">USB RF Power Meter Reader</a></li>
+            </ul>
+          </div>
+
+          <div class="calc-group">
+            <h3>Meshtastic</h3>
+            <ul>
+              <li><a href="lora-frequency-slot-explorer.html" title="LoRa band space and slots">Frequency Slot Explorer</a></li>
+              <li><a href="meshtastic-nodeid-tool.html">Node ID Tool</a></li>
+              <li><a href="meshtastic-url-tool.html">URL &amp; QR Tool</a></li>
+              <li><a href="meshtasticd-pinout-map.html" title="config.d YAML to Pi header">meshtasticd Pinout Map</a></li>
             </ul>
           </div>
         </div>
       </section>
 
       <section>
-        <h2>Tiny Tools</h2>
+        <h2>Other Tools</h2>
         <ul>
           <li>
-            <a href="ic-pinout-generator.html">IC Pinout ASCII Generator (Interactive)</a>
+            <a href="ic-pinout-generator.html">IC Pinout Generator</a>
           </li>
-          <li><a href="url-cleaner.html">URL Cleaner (strip tracking from Amazon, AliExpress, eBay… links)</a></li>
+          <li><a href="url-cleaner.html" title="Strip tracking from Amazon, AliExpress, eBay and other links">URL Cleaner</a></li>
         </ul>
       </section>
 
@@ -215,7 +227,7 @@
         <ul>
           <li>
             <a href="ic-pinout-ascii-reference.html"
-              >Python ASCII IC Pinout Tool Reference</a
+              >IC Pinout Python Tool</a
             >
           </li>
         </ul>
