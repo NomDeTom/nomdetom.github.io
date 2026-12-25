@@ -629,10 +629,12 @@
         min-width: 100%;
       }
 
+      /* The vw limits keep each column under half of a phone screen. */
       .matrix-table th.matrix-part {
-        min-width: 9rem;
-        max-width: 16rem;
+        min-width: min(9rem, 42vw);
+        max-width: min(16rem, 45vw);
         white-space: normal;
+        overflow-wrap: anywhere;
         text-transform: none;
         letter-spacing: 0;
         font-size: 0.8rem;
@@ -650,15 +652,9 @@
         font-weight: 400;
       }
 
-      .matrix-part-head {
-        display: flex;
-        align-items: flex-start;
-        justify-content: space-between;
-        gap: 0.4rem;
-      }
-
       .matrix-hide-btn {
-        flex: none;
+        display: block;
+        margin: 0.25rem 0;
         border: 1px solid var(--border);
         background: var(--panel-bg);
         color: var(--muted);
@@ -674,8 +670,9 @@
       }
 
       td.matrix-cell {
-        min-width: 9rem;
-        max-width: 16rem;
+        min-width: min(9rem, 42vw);
+        max-width: min(16rem, 45vw);
+        overflow-wrap: anywhere;
       }
 
       td.empty-cell {
@@ -705,6 +702,7 @@
       }
 
       .cell-conf .conf-pill {
+        white-space: normal;
         font-size: 0.6rem;
         padding: 0.05rem 0.25rem;
       }
@@ -713,7 +711,7 @@
         margin-top: 0.15rem;
         color: var(--muted);
         font-size: 0.68rem;
-        max-width: 14rem;
+        max-width: min(14rem, calc(45vw - 1.6rem));
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
@@ -1795,13 +1793,13 @@
             .map(function (entry) {
               const part = entry.part;
               return (
-                '<th class="matrix-part"><div class="matrix-part-head"><span class="matrix-part-name">' +
+                '<th class="matrix-part"><span class="matrix-part-name">' +
                 esc(part.name) +
                 '</span><button type="button" class="matrix-hide-btn" data-hide-part="' +
                 esc(part.name) +
                 '" aria-label="Hide column ' +
                 esc(part.name) +
-                '" title="Hide this column">Hide</button></div><span class="matrix-part-meta">' +
+                '" title="Hide this column">Hide</button><span class="matrix-part-meta">' +
                 esc(KIND_LABELS[part.kind] || part.kind) +
                 " · " +
                 esc(part.manufacturer) +
