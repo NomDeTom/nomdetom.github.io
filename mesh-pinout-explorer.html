@@ -208,6 +208,12 @@
         margin: 0;
       }
 
+      .filters-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+      }
+
       .search-row {
         display: grid;
         gap: 0.35rem;
@@ -644,6 +650,29 @@
         font-weight: 400;
       }
 
+      .matrix-part-head {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 0.4rem;
+      }
+
+      .matrix-hide-btn {
+        flex: none;
+        border: 1px solid var(--border);
+        background: var(--panel-bg);
+        color: var(--muted);
+        font: inherit;
+        font-size: 0.72rem;
+        padding: 0.1rem 0.35rem;
+        cursor: pointer;
+      }
+
+      .matrix-hide-btn:hover {
+        border-color: var(--accent);
+        color: var(--accent);
+      }
+
       td.matrix-cell {
         min-width: 9rem;
         max-width: 16rem;
@@ -827,13 +856,18 @@
 
         <div class="filters-head">
           <h2>Filters</h2>
-          <button id="clear-filters-btn" class="action-btn" type="button">Clear all filters</button>
+          <div class="filters-actions">
+            <button id="clear-filters-btn" class="action-btn" type="button">Clear all filters</button>
+            <button id="toggle-filters-btn" class="action-btn" type="button" aria-expanded="true" aria-controls="filters-body">Hide filters</button>
+          </div>
         </div>
-        <div class="search-row">
-          <label for="search-input">Search GPIO, signal or functions</label>
-          <input id="search-input" type="search" placeholder="e.g. P0.13, LORA_CS, AIN" />
+        <div id="filters-body">
+          <div class="search-row">
+            <label for="search-input">Search GPIO, signal or functions</label>
+            <input id="search-input" type="search" placeholder="e.g. P0.13, LORA_CS, AIN" />
+          </div>
+          <div id="filter-groups" class="filter-groups"></div>
         </div>
-        <div id="filter-groups" class="filter-groups"></div>
         <div id="status" class="status" role="status" aria-live="polite"></div>
       </section>
 
@@ -1163,6 +1197,8 @@
             compare: "gpio",
             part: "",
             search: "",
+            filtersHidden: false,
+            hiddenParts: [],
             filters: {
               manufacturer: [],
               radios: [],
@@ -1192,6 +1228,10 @@
           if (VALID_COMPARE.indexOf(params.get("compare")) !== -1) state.compare = params.get("compare");
           if (params.get("part") && partMap.has(params.get("part"))) state.part = params.get("part");
           state.search = params.get("q") || "";
+          state.filtersHidden = params.get("filters") === "hidden";
+          state.hiddenParts = Array.from(new Set(params.getAll("hide-part"))).filter(function (name) {
+            return partMap.has(name);
+          });
           VISIBLE_FILTER_KEYS.forEach(function (key) {
             const valid = VALID_FILTER_VALUES[key];
             state.filters[key] = params.getAll(HASH_KEYS[key]).filter(function (value) {
@@ -1216,6 +1256,10 @@
           });
           if (state.filters.assigned) params.set("assigned", "1");
           if (!state.filters.hideIntermediate) params.set("show-intermediate", "1");
+          if (state.filtersHidden) params.set("filters", "hidden");
+          state.hiddenParts.forEach(function (name) {
+            params.append("hide-part", name);
+          });
           const next = "#" + params.toString();
           if (location.hash !== next) history.replaceState(null, "", next);
         }
@@ -1338,6 +1382,8 @@
 
         const els = {
           clearFilters: document.getElementById("clear-filters-btn"),
+          toggleFilters: document.getElementById("toggle-filters-btn"),
+          filtersBody: document.getElementById("filters-body"),
           search: document.getElementById("search-input"),
           filterGroups: document.getElementById("filter-groups"),
           viewButtons: Array.from(document.querySelectorAll(".view-switch-btn")),
@@ -1708,15 +1754,54 @@
           );
         }
 
+        function isHiddenPart(part, state) {
+          return state.hiddenParts.indexOf(part.name) !== -1;
+        }
+
+        // Hidden parts that would otherwise be columns in the current matrix.
+        function hiddenMatrixParts(state, filteredParts) {
+          return filteredParts.filter(function (part) {
+            return isHiddenPart(part, state) && (state.compare !== "label" || labelRowsForPart(part, state).size > 0);
+          });
+        }
+
+        function hiddenPartControls(hiddenParts) {
+          return (
+            '<div class="matrix-controls"><span class="filter-label">Hidden columns</span>' +
+            '<div class="filter-chips" role="group" aria-label="Hidden columns">' +
+            '<button type="button" class="filter-chip active" data-restore-all>Restore all (' +
+            hiddenParts.length +
+            ")</button>" +
+            hiddenParts
+              .map(function (part) {
+                return (
+                  '<button type="button" class="filter-chip" data-restore-part="' +
+                  esc(part.name) +
+                  '" aria-label="Restore column ' +
+                  esc(part.name) +
+                  '" title="Restore this column">' +
+                  esc(part.name) +
+                  "</button>"
+                );
+              })
+              .join("") +
+            "</div></div>"
+          );
+        }
+
         function renderMatrixTable(state, entries, rowKeys, keyHeader, showGpio, hint) {
           let cells = 0;
           const headerCells = entries
             .map(function (entry) {
               const part = entry.part;
               return (
-                '<th class="matrix-part"><span class="matrix-part-name">' +
+                '<th class="matrix-part"><div class="matrix-part-head"><span class="matrix-part-name">' +
                 esc(part.name) +
-                '</span><span class="matrix-part-meta">' +
+                '</span><button type="button" class="matrix-hide-btn" data-hide-part="' +
+                esc(part.name) +
+                '" aria-label="Hide column ' +
+                esc(part.name) +
+                '" title="Hide this column">Hide</button></div><span class="matrix-part-meta">' +
                 esc(KIND_LABELS[part.kind] || part.kind) +
                 " · " +
                 esc(part.manufacturer) +
@@ -1765,7 +1850,29 @@
           return cells;
         }
 
-        function renderMatrixView(state, filteredParts) {
+        function renderMatrixView(state, allFilteredParts) {
+          const needsSoc = state.compare !== "label" && state.filters.soc.length !== 1;
+          const hiddenParts = needsSoc ? [] : hiddenMatrixParts(state, allFilteredParts);
+          const filteredParts = allFilteredParts.filter(function (part) { return !isHiddenPart(part, state); });
+          let result;
+          if (hiddenParts.length && !filteredParts.length) {
+            els.matrixView.innerHTML =
+              matrixCompareControls(state) + '<p class="empty">All matching columns are hidden. Restore one above.</p>';
+            result = { gpios: 0, parts: 0, cells: 0 };
+          } else {
+            result = renderMatrixContent(state, filteredParts);
+          }
+          if (hiddenParts.length) {
+            const html = hiddenPartControls(hiddenParts);
+            const controls = els.matrixView.querySelector(".matrix-controls");
+            if (controls) controls.insertAdjacentHTML("afterend", html);
+            else els.matrixView.insertAdjacentHTML("afterbegin", html);
+          }
+          result.hidden = hiddenParts.length;
+          return result;
+        }
+
+        function renderMatrixContent(state, filteredParts) {
           if (state.compare === "label") {
             if (!filteredParts.length) {
               els.matrixView.innerHTML =
@@ -1810,7 +1917,8 @@
               state.filters.soc.length === 0
                 ? "Choose an SoC chip above to compare pins."
                 : "Choose one SoC chip above to compare pins (the matrix shows one SoC at a time).";
-            els.matrixView.innerHTML = '<p class="empty guidance-error">' + esc(guidance) + "</p>";
+            const reveal = state.filtersHidden ? " Use Show filters to reveal the chips." : "";
+            els.matrixView.innerHTML = '<p class="empty guidance-error">' + esc(guidance + reveal) + "</p>";
             return { gpios: 0, parts: 0, cells: 0, needsSoc: true };
           }
           const parts = filteredParts;
@@ -1857,6 +1965,16 @@
 
         let state = stateFromHash();
 
+        function activeFilterCount(state) {
+          let count = state.search.trim() ? 1 : 0;
+          VISIBLE_FILTER_KEYS.forEach(function (key) {
+            count += state.filters[key].length;
+          });
+          if (state.filters.assigned) count++;
+          if (!state.filters.hideIntermediate) count++;
+          return count;
+        }
+
         function syncViewControls() {
           els.viewButtons.forEach(function (button) {
             const active = button.dataset.view === state.view;
@@ -1864,6 +1982,12 @@
             button.setAttribute("aria-pressed", active ? "true" : "false");
           });
           if (els.search.value !== state.search) els.search.value = state.search;
+          const activeCount = activeFilterCount(state);
+          els.filtersBody.hidden = state.filtersHidden;
+          els.toggleFilters.setAttribute("aria-expanded", state.filtersHidden ? "false" : "true");
+          els.toggleFilters.textContent = state.filtersHidden
+            ? "Show filters" + (activeCount ? " (" + activeCount + " active)" : "")
+            : "Hide filters";
         }
 
         function normalizeActivePart(filteredParts) {
@@ -1925,7 +2049,8 @@
                 " · " +
                 result.cells +
                 " cell" +
-                (result.cells === 1 ? "" : "s");
+                (result.cells === 1 ? "" : "s") +
+                (result.hidden ? " · " + result.hidden + " hidden" : "");
             }
           }
         }
@@ -1950,6 +2075,11 @@
             hideIntermediate: true,
           };
           state.part = part;
+          persistAndRender();
+        });
+
+        els.toggleFilters.addEventListener("click", function () {
+          state.filtersHidden = !state.filtersHidden;
           persistAndRender();
         });
 
@@ -1982,10 +2112,33 @@
         });
 
         els.matrixView.addEventListener("click", function (event) {
-          const button = event.target.closest("button[data-compare]");
+          const button = event.target.closest("button");
           if (!button) return;
-          state.compare = button.dataset.compare;
+          if (button.dataset.compare) {
+            state.compare = button.dataset.compare;
+            persistAndRender();
+            return;
+          }
+          if (button.dataset.hidePart) {
+            state.hiddenParts.push(button.dataset.hidePart);
+          } else if (button.dataset.restorePart) {
+            state.hiddenParts = state.hiddenParts.filter(function (name) { return name !== button.dataset.restorePart; });
+          } else if (button.hasAttribute("data-restore-all")) {
+            const listed = hiddenMatrixParts(state, computeFilteredParts(state)).map(function (part) { return part.name; });
+            state.hiddenParts = state.hiddenParts.filter(function (name) { return listed.indexOf(name) === -1; });
+          } else {
+            return;
+          }
+          // Re-rendering replaces the table, so keep its scroll position.
+          const before = els.matrixView.querySelector(".table-wrap");
+          const left = before ? before.scrollLeft : 0;
+          const top = before ? before.scrollTop : 0;
           persistAndRender();
+          const after = els.matrixView.querySelector(".table-wrap");
+          if (after) {
+            after.scrollLeft = left;
+            after.scrollTop = top;
+          }
         });
 
         els.partList.addEventListener("click", function (event) {
