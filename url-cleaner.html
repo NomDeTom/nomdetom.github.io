@@ -5,7 +5,8 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#ffffff" />
+    <meta name="theme-color" content="#f7f7f2" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#111713" media="(prefers-color-scheme: dark)" />
     <title>URL Cleaner</title>
     <style>
       :root {
@@ -218,6 +219,14 @@
       .rules li {
         margin-bottom: 0.35rem;
       }
+      .page-footer {
+        margin: 2rem 0 0;
+        padding-top: 0.75rem;
+        border-top: 1px solid var(--border);
+        color: var(--muted);
+        font-size: 0.82rem;
+        text-align: center;
+      }
     </style>
     <link rel="stylesheet" href="directory-override.css" />
     <link rel="manifest" href="manifest.webmanifest" />
@@ -328,6 +337,11 @@
         </ul>
       </section>
     </main>
+
+    <footer class="page-footer">
+      Last updated: <time datetime="2026-12-12">12 December 2026</time>
+      <p class="keywords">Keywords: clean link, remove tracking, privacy, affiliate link, utm, long link, share link, Amazon, AliExpress, eBay, YouTube, Google</p>
+    </footer>
 
     <script>
       (function () {

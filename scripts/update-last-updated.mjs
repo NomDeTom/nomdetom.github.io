@@ -19,9 +19,9 @@ const MONTHS = ["January", "February", "March", "April", "May", "June",
 const FOOTER_RE =
   /(<footer class="page-footer">\s*Last updated:\s*<time datetime=")(\d{4}-\d{2}-\d{2})(">)([^<]*)(<\/time>)/;
 
-/** A changed line that is only the footer block, its styling, or the app manifest link. */
+/** A changed line that is only the footer block, its styling, the keywords, or the app manifest and bar colour. */
 const FOOTER_LINE_RE =
-  /(page-footer|Last updated:|<time datetime=|<\/time>|<\/?footer|rel="manifest")/;
+  /(page-footer|Last updated:|<time datetime=|<\/time>|<\/?footer|class="keywords"|^"[\w-]+\.html": "|rel="manifest"|name="theme-color")/;
 
 function git(args) {
   return execFileSync("git", args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });

@@ -3,8 +3,21 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#ffffff" />
+    <meta name="theme-color" content="#f7f7f2" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#111713" media="(prefers-color-scheme: dark)" />
     <title>NomDeTom microsite</title>
+    <script>
+      // The installed app has its own menu. "#site" asks for this page anyway.
+      if (
+        location.hash !== "#site" &&
+        (navigator.standalone === true ||
+          matchMedia(
+            "(display-mode: standalone), (display-mode: minimal-ui), (display-mode: window-controls-overlay)",
+          ).matches)
+      ) {
+        location.replace("app.html");
+      }
+    </script>
     <style>
       :root {
         --page-bg: #f7f7f2;
@@ -63,6 +76,11 @@
         font-size: 0.9rem;
         line-height: 1.2;
         cursor: pointer;
+      }
+
+      a.action-btn {
+        display: inline-block;
+        text-decoration: none;
       }
 
       .action-btn:hover {
@@ -152,6 +170,7 @@
         >
           Theme: Auto
         </button>
+        <a class="action-btn" href="app.html">App and offline use</a>
       </div>
 
       <section>
@@ -162,38 +181,38 @@
       <section>
         <h2>Tiny Calculators and Tools</h2>
         <div class="calc-grid">
-          <div class="calc-group">
-            <h3>Power</h3>
+          <div class="calc-group" data-app-group="Electronics">
+            <h3>Electronics</h3>
             <ul>
-              <li><a href="solar-panel-sense-checker.html">Solar Panel Sense Checker</a></li>
-              <li><a href="voltage-divider-calculator.html">Voltage Divider Calculator</a></li>
-              <li><a href="ohms-law-calculator.html">Ohm's Law Calculator</a></li>
-              <li><a href="resistor-code-identifier.html" title="Colour bands and SMD markings">Resistor Code Identifier</a></li>
-              <li><a href="resistor-camera-reader.html" title="Reads colour bands with a phone camera or photo">Resistor Camera Reader</a></li>
-              <li><a href="capacitor-calculator.html">Capacitor Discharge Calculator</a></li>
-              <li><a href="mlcc-derating-lookup.html">MLCC Derating Lookup</a></li>
-              <li><a href="wire-voltage-drop-calculator.html">Wire Voltage Drop Calculator</a></li>
               <li><a href="battery-runtime-calculator.html">Battery Runtime Calculator</a></li>
               <li><a href="buck-boost-duty-cycle-calculator.html">Buck and Boost Duty Cycle Calculator</a></li>
+              <li><a href="capacitor-calculator.html">Capacitor Discharge Calculator</a></li>
+              <li><a href="mlcc-derating-lookup.html">MLCC Derating Lookup</a></li>
+              <li><a href="ohms-law-calculator.html">Ohm's Law Calculator</a></li>
+              <li><a href="resistor-camera-reader.html" title="Reads colour bands with a phone camera or photo">Resistor Camera Reader</a></li>
+              <li><a href="resistor-code-identifier.html" title="Colour bands and SMD markings">Resistor Code Identifier</a></li>
+              <li><a href="solar-panel-sense-checker.html">Solar Panel Sense Checker</a></li>
+              <li><a href="voltage-divider-calculator.html">Voltage Divider Calculator</a></li>
+              <li><a href="wire-voltage-drop-calculator.html">Wire Voltage Drop Calculator</a></li>
             </ul>
           </div>
 
-          <div class="calc-group">
-            <h3>Data</h3>
+          <div class="calc-group" data-app-group="Data and conversion">
+            <h3>Data and conversion</h3>
             <ul>
+              <li><a href="ascii-unicode-converter.html">ASCII and Unicode Converter</a></li>
               <li><a href="computing-units.html">Computing Units</a></li>
-              <li><a href="unit-conversion.html">Unit Converter and Calculator</a></li>
               <li><a href="datatype-converter.html">Datatype Byte Converter</a></li>
+              <li><a href="discord-timestamps.html">Discord Timestamp Generator</a></li>
+              <li><a href="emoji-version-explorer.html">Emoji Version Explorer</a></li>
               <li><a href="integer-arithmetic-calculator.html">Integer Arithmetic Calculator</a></li>
               <li><a href="protobuf-encoding-demonstrator.html">Protobuf Encoding Demonstrator</a></li>
-              <li><a href="ascii-unicode-converter.html">ASCII and Unicode Converter</a></li>
               <li><a href="unicode-explorer.html">Unicode Explorer</a></li>
-              <li><a href="emoji-version-explorer.html">Emoji Version Explorer</a></li>
-              <li><a href="discord-timestamps.html">Discord Timestamp Generator</a></li>
+              <li><a href="unit-conversion.html">Unit Converter and Calculator</a></li>
             </ul>
           </div>
 
-          <div class="calc-group">
+          <div class="calc-group" data-app-group="Radio and Meshtastic">
             <h3>RF</h3>
             <ul>
               <li><a href="lora-airtime-calculator.html">LoRa Airtime Calculator</a></li>
@@ -204,13 +223,14 @@
             </ul>
           </div>
 
-          <div class="calc-group">
+          <div class="calc-group" data-app-group="Radio and Meshtastic">
             <h3>Meshtastic</h3>
             <ul>
               <li><a href="lora-frequency-slot-explorer.html" title="LoRa band space and slots">Frequency Slot Explorer</a></li>
-              <li><a href="meshtastic-nodeid-tool.html">Node ID Tool</a></li>
-              <li><a href="meshtastic-url-tool.html">URL &amp; QR Tool</a></li>
               <li><a href="meshtasticd-pinout-map.html" title="config.d YAML to Pi header">meshtasticd Pinout Map</a></li>
+              <li><a href="meshtastic-nodeid-tool.html">Node ID Tool</a></li>
+              <li><a href="mesh-pinout-explorer.html" title="Pins and functions of nRF52840 and nRF54L15 boards">Pinout Explorer</a></li>
+              <li><a href="meshtastic-url-tool.html">URL &amp; QR Tool</a></li>
             </ul>
           </div>
         </div>
@@ -220,9 +240,9 @@
         <h2>Other Tools</h2>
         <ul>
           <li>
-            <a href="ic-pinout-generator.html">IC Pinout Generator</a>
+            <a href="ic-pinout-generator.html" data-app-group="Electronics">IC Pinout Generator</a>
           </li>
-          <li><a href="url-cleaner.html" title="Strip tracking from Amazon, AliExpress, eBay and other links">URL Cleaner</a></li>
+          <li><a href="url-cleaner.html" data-app-group="Data and conversion" title="Strip tracking from Amazon, AliExpress, eBay and other links">URL Cleaner</a></li>
         </ul>
       </section>
 
@@ -246,25 +266,45 @@
           <a href="https://nomdetom.github.io/webring/nomdetom/next/">next &rarr;</a>
         </p>
       </section>
-
-      <section>
-        <h2>Offline use and saved data</h2>
-        <p id="offline-status" role="status">
-          Save the tools to use them without a connection (about 1 MB).
-        </p>
-        <div class="top-actions">
-          <button id="offline-btn" class="action-btn" type="button">
-            Save for offline
-          </button>
-          <button id="clear-btn" class="action-btn" type="button">
-            Clear saved settings
-          </button>
-        </div>
-        <p id="settings-status" role="status">
-          Your theme and tool settings are kept in this browser only.
-        </p>
-      </section>
     </main>
+
+    <!-- For the app's search. Copied from each page's footer by scripts/copy-keywords.mjs -->
+    <script type="application/json" id="tool-keywords">
+      {
+        "ascii-unicode-converter.html": "text encoding, character codes, code points, UTF-8, UTF-16, Base64, hex, binary, escape sequences, text to bytes, decode text",
+        "battery-runtime-calculator.html": "battery life, how long will a battery last, capacity, mAh, Wh, discharge curve, state of charge, constant current, constant power, load, duty cycle, Li-ion, LiFePO4, NiMH, LTO",
+        "buck-boost-duty-cycle-calculator.html": "switching regulator, DC-DC converter, step up, step down, SMPS, power supply design, inductor, ripple current, efficiency, losses, CCM",
+        "capacitor-calculator.html": "RC circuit, time constant, charge time, discharge time, stored energy, joules, farads, capacitance, supercapacitor, resistor",
+        "computing-units.html": "number bases, binary, decimal, hexadecimal, hex, octal, bytes, bits, storage size, KB, MB, GB, GiB, bandwidth, Mbps, download time, transfer time",
+        "datatype-converter.html": "data types, integer, float, double, IEEE 754, raw bytes, hex, endianness, byte order, programming, C, C++",
+        "discord-timestamps.html": "date, time, time zone, countdown, relative time, Unix time, epoch, chat message, event time",
+        "emoji-version-explorer.html": "emoji list, new emoji, smileys, symbols, Unicode version, release year, missing emoji",
+        "ic-pinout-ascii-reference.html": "Python script, command line, chip pinout, ASCII art, DIP, SOIC, QFN, ATtiny412, ATtiny816, documentation, guide",
+        "ic-pinout-generator.html": "chip pinout, pin diagram, ASCII art, integrated circuit, microcontroller, DIP, SOIC, QFP, QFN, package drawing, code comments",
+        "integer-arithmetic-calculator.html": "integer overflow, wraparound, bitwise, AND, OR, XOR, shift, signed, unsigned, int8, uint8, int32, programming, C, C++, undefined behaviour",
+        "lora-airtime-calculator.html": "time on air, radio, range, link budget, spreading factor, bandwidth, coding rate, packet size, duty cycle, Meshtastic presets, LongFast",
+        "lora-frame-structure-visualiser.html": "radio, chirp, preamble, sync word, header, payload, symbols, packet structure, modulation, spreading factor, SX1262, learn LoRa",
+        "lora-frequency-slot-explorer.html": "radio, channel, frequency, region, band plan, MHz, EU868, US915, channel number, channel name, Meshtastic settings",
+        "lora-iq-viewer.html": "radio, SDR, software defined radio, capture file, waterfall, spectrum, IQ file, dechirp, frequency offset, signal analysis",
+        "mesh-pinout-explorer.html": "board pinout, pin functions, GPIO, nRF52840, nRF54L15, microcontroller, dev board, XIAO, RAK, Heltec, T-Echo, Meshtastic hardware",
+        "meshtastic-nodeid-tool.html": "node number, node name, private key, public key, encryption, Curve25519, CRC32, identity, radio",
+        "meshtastic-url-tool.html": "QR code, channel link, share channel, contact link, decode, encode, scan, channel settings, encryption key, PSK, radio",
+        "meshtasticd-pinout-map.html": "Raspberry Pi, GPIO, 40-pin header, pinout, HAT, wiring, config file, YAML, Linux, Pico, Luckfox, SPI, I2C, radio, display",
+        "mlcc-derating-lookup.html": "ceramic capacitor, capacitance loss, DC bias, voltage rating, temperature, X7R, C0G, 0805, Samsung, Yageo, Murata, JLCPCB, LCSC, component choice",
+        "ohms-law-calculator.html": "voltage, current, resistance, power, volts, amps, ohms, watts, V = IR, series resistors, parallel resistors, capacitors, inductors, basic electronics",
+        "protobuf-encoding-demonstrator.html": "protocol buffers, serialization, varint, zigzag, wire format, bytes, message encoding, programming, Meshtastic packets",
+        "radio-modulation-comparison.html": "wireless range, data rate, speed, sensitivity, LoRa, FLRC, FSK, GFSK, Bluetooth, BLE, Zigbee, Wi-Fi, HaLow, chipset, SX1262, LR2021, Shannon limit",
+        "resistor-camera-reader.html": "resistor colour code, color code, scan, photo, camera, identify resistor, stripes, bands, resistance, ohms, component identification",
+        "resistor-code-identifier.html": "resistor colour code, color code, stripes, bands, SMD code, surface mount, EIA-96, E24, E96, tolerance, resistance, ohms, component identification",
+        "rf-power-meter-v3-reader.html": "radio, transmitter power, dBm, watts, measure, attenuator, AD8317, AD8318, serial port, Web Serial, data logging, test equipment",
+        "solar-panel-sense-checker.html": "photovoltaic, PV, watts, efficiency, panel size, fake rating, marketing claims, scam, product listing, solar power",
+        "unicode-explorer.html": "character lookup, code point, symbols, special characters, letters, hex code, glyph, find a symbol",
+        "unit-conversion.html": "convert units, metric, imperial, length, mass, weight, temperature, volume, area, speed, pressure, energy, force, power, angle, wavelength, radiation, formula",
+        "url-cleaner.html": "clean link, remove tracking, privacy, affiliate link, utm, long link, share link, Amazon, AliExpress, eBay, YouTube, Google",
+        "voltage-divider-calculator.html": "resistor divider, resistor ladder, tap voltage, reduce voltage, ADC input, level shifting, E12, E24, standard resistor values",
+        "wire-voltage-drop-calculator.html": "cable size, wire gauge, AWG, mm², cable loss, copper, aluminium, aluminum, resistance, current, long cable, 12 V wiring"
+      }
+    </script>
 
     <footer class="page-footer">
       Last updated: <time datetime="2026-12-31">31 December 2026</time>
@@ -354,84 +394,6 @@
         }
 
         applyThemeMode(getStoredThemeMode(), false);
-
-        // ---------- Offline copy ----------
-        // Nothing is saved until the button is pressed.
-        var offlineButton = document.getElementById("offline-btn");
-        var offlineStatus = document.getElementById("offline-status");
-        var offlineSaved = false;
-
-        function showOffline(saved, message) {
-          offlineSaved = saved;
-          offlineButton.disabled = false;
-          offlineButton.textContent = saved
-            ? "Remove offline copy"
-            : "Save for offline";
-          if (message) offlineStatus.textContent = message;
-        }
-
-        async function saveOffline() {
-          offlineStatus.textContent = "Saving…";
-          var registration = await navigator.serviceWorker.register("sw.js");
-          var worker =
-            registration.installing || registration.waiting || registration.active;
-          await new Promise(function (resolve, reject) {
-            function check() {
-              if (worker.state === "activated") resolve();
-              if (worker.state === "redundant") reject(new Error("not saved"));
-            }
-            worker.addEventListener("statechange", check);
-            check();
-          });
-          showOffline(
-            true,
-            "Saved. For an icon, choose Install or Add to Home screen in your browser's menu.",
-          );
-        }
-
-        async function removeOffline() {
-          var registration = await navigator.serviceWorker.getRegistration("./");
-          if (registration) await registration.unregister();
-          var names = await caches.keys();
-          await Promise.all(
-            names
-              .filter(function (name) { return name.startsWith("nomdetom-tools-"); })
-              .map(function (name) { return caches.delete(name); }),
-          );
-          showOffline(false, "Offline copy removed.");
-        }
-
-        if ("serviceWorker" in navigator && "caches" in window) {
-          navigator.serviceWorker.getRegistration("./").then(function (registration) {
-            if (registration && registration.active) {
-              showOffline(true, "Saved for offline use.");
-            }
-          });
-          offlineButton.addEventListener("click", function () {
-            var wasSaved = offlineSaved;
-            offlineButton.disabled = true;
-            (wasSaved ? removeOffline() : saveOffline()).catch(function () {
-              showOffline(
-                wasSaved,
-                wasSaved
-                  ? "The offline copy couldn't be removed."
-                  : "That didn't work. Check your connection and try again.",
-              );
-            });
-          });
-        } else {
-          offlineButton.hidden = true;
-          offlineStatus.textContent = "This browser can't save the tools for offline use here.";
-        }
-
-        // ---------- Saved settings ----------
-        document.getElementById("clear-btn").addEventListener("click", function () {
-          Object.keys(localStorage)
-            .filter(function (key) { return /^(nomdetom|rf-meter)-/.test(key); })
-            .forEach(function (key) { localStorage.removeItem(key); });
-          applyThemeMode("auto", false);
-          document.getElementById("settings-status").textContent = "Saved settings cleared.";
-        });
       })();
     </script>
   </body>

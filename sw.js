@@ -2,15 +2,18 @@
  * Offline copies of the site, following MDN's service worker pattern:
  * https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Guides/Caching
  *
- * Only registered when someone presses "Save for offline" on the index.
- * New tools need no change here: the list comes from the links on the index.
+ * Only registered by app.html: when someone asks, or when the installed app is
+ * first opened. This saves the app's own files. app.html saves the tools in the
+ * groups people choose, so new tools need no change here.
  */
 
 // Change this when a shared file is added or removed.
-const VERSION = "v1";
+const VERSION = "v2";
 const CACHE_PREFIX = "nomdetom-tools-";
 const CACHE_NAME = CACHE_PREFIX + VERSION;
+const TOOLS_CACHE = CACHE_PREFIX + "pages"; // filled by app.html
 const APP_STATIC_RESOURCES = [
+  "app.html",
   "index.html",
   "directory-override.css",
   "unit-conversion-formulas.js",
@@ -19,59 +22,87 @@ const APP_STATIC_RESOURCES = [
   "app-icon-192.png",
   "app-icon-512.png",
 ];
-const NETWORK_TIMEOUT_SECONDS = 3;
+const NETWORK_TIMEOUT_SECONDS = 1;
 const BASE = new URL("./", self.location).pathname;
 
-// On install, cache the shared files and every tool the index links to
+const fresh = (file) => new Request(BASE + file, { cache: "reload" });
+
+async function saveApp() {
+  const cache = await caches.open(CACHE_NAME);
+  await cache.addAll(APP_STATIC_RESOURCES.map(fresh));
+}
+
+// On install, cache the app's own files
 self.addEventListener("install", (event) => {
-  event.waitUntil(
-    (async () => {
-      const cache = await caches.open(CACHE_NAME);
-      const fresh = (file) => new Request(BASE + file, { cache: "reload" });
-      await cache.addAll(APP_STATIC_RESOURCES.map(fresh));
-      const index = await (await cache.match(BASE + "index.html")).text();
-      const links = index.matchAll(/href="(?:\.\/)?([\w-]+\.html)["#?]/g);
-      const tools = new Set(Array.from(links, (link) => link[1]));
-      // One broken link shouldn't stop the rest being saved.
-      await Promise.allSettled(Array.from(tools, (file) => cache.add(fresh(file))));
-      await self.skipWaiting();
-    })(),
-  );
+  event.waitUntil(saveApp().then(() => self.skipWaiting()));
 });
+
+// Saving again straight after removing revives this worker without an install, so
+// app.html asks for the files instead.
+self.addEventListener("message", (event) => {
+  if (event.data !== "save-app") return;
+  const reply = (saved) => event.ports[0].postMessage(saved);
+  event.waitUntil(saveApp().then(() => reply(true), () => reply(false)));
+});
+
+// The first version kept the tools with the app's files. Keep them when updating:
+// there may be no connection to fetch them again.
+async function keepTools(oldName) {
+  const old = await caches.open(oldName);
+  const tools = await caches.open(TOOLS_CACHE);
+  for (const request of await old.keys()) {
+    const file = new URL(request.url).pathname.slice(BASE.length);
+    if (!file.endsWith(".html") || APP_STATIC_RESOURCES.includes(file)) continue;
+    if (!(await tools.match(request))) await tools.put(request, await old.match(request));
+  }
+}
 
 // On activate, delete old caches
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     (async () => {
-      const names = await caches.keys();
-      await Promise.all(
-        names
-          .filter((name) => name.startsWith(CACHE_PREFIX) && name !== CACHE_NAME)
-          .map((name) => caches.delete(name)),
-      );
+      const names = (await caches.keys())
+        .filter((name) => name.startsWith(CACHE_PREFIX))
+        .filter((name) => name !== CACHE_NAME && name !== TOOLS_CACHE);
+      for (const name of names) {
+        await keepTools(name).catch(() => {});
+        await caches.delete(name);
+      }
       await self.clients.claim();
     })(),
   );
 });
 
-// Fetches the current file and saves it for next time
+async function findSaved(path) {
+  return (
+    (await caches.match(path, { cacheName: CACHE_NAME })) ||
+    (await caches.match(path, { cacheName: TOOLS_CACHE }))
+  );
+}
+
+// Fetches the current file, and updates the saved one if there is one
 async function refresh(path) {
   const response = await fetch(path, { cache: "no-cache" });
-  if (response.ok && (await caches.has(CACHE_NAME))) {
-    const cache = await caches.open(CACHE_NAME);
-    await cache.put(path, response.clone());
+  if (response.ok) {
+    for (const name of [CACHE_NAME, TOOLS_CACHE]) {
+      if (await caches.match(path, { cacheName: name })) {
+        await (await caches.open(name)).put(path, response.clone());
+      }
+    }
   }
   return response;
 }
 
-async function findSaved(path) {
-  return caches.match(path, { cacheName: CACHE_NAME });
-}
-
-// Pages: the newest version, or the saved one if offline or too slow
-async function networkFirst(path, network) {
+// Pages: the newest version, or the saved one if offline or too slow. A tool that
+// wasn't saved gets the app menu, which explains, but only when someone opens it:
+// app.html must not save the menu under the tool's name.
+async function networkFirst(path, network, isVisit) {
   const saved = await findSaved(path);
-  if (!saved) return network;
+  if (!saved) {
+    return network.catch(
+      async () => (isVisit && (await findSaved(BASE + "app.html"))) || Response.error(),
+    );
+  }
   const timeout = new Promise((resolve) => {
     setTimeout(() => resolve(saved), NETWORK_TIMEOUT_SECONDS * 1000);
   });
@@ -99,6 +130,8 @@ self.addEventListener("fetch", (event) => {
   const network = refresh(path);
   event.waitUntil(network.catch(() => {}));
   event.respondWith(
-    isPage ? networkFirst(path, network) : cacheFirstWithRefresh(path, network),
+    isPage
+      ? networkFirst(path, network, event.request.mode === "navigate")
+      : cacheFirstWithRefresh(path, network),
   );
 });
