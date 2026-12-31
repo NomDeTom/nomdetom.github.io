@@ -6,7 +6,7 @@
  * Usage: node scripts/copy-keywords.mjs [--check]
  * With --check nothing is written, and it fails if the copy is out of date.
  */
-import { readFileSync, writeFileSync, readdirSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 
 const KEYWORDS_RE = /<p class="keywords"[^>]*>\s*Keywords:\s*([^<]*?)\s*<\/p>/;
 const COPY_RE = /(<script type="application\/json" id="tool-keywords">)[\s\S]*?(\s*<\/script>)/;
@@ -15,13 +15,13 @@ const index = readFileSync("index.html", "utf8");
 if (!COPY_RE.test(index)) throw new Error("index.html has no tool-keywords block");
 
 const linked = new Set(
-  Array.from(index.matchAll(/href="([\w-]+\.html)"/g), (match) => match[1]),
+  Array.from(index.matchAll(/href="([a-z]+\/[\w-]+\.html)"/g), (match) => match[1]),
 );
 const lines = [];
-for (const file of readdirSync(".").filter((name) => linked.has(name)).sort()) {
+for (const file of Array.from(linked).sort()) {
   const found = readFileSync(file, "utf8").match(KEYWORDS_RE);
   if (found) lines.push(`        "${file}": ${JSON.stringify(found[1].replace(/\s+/g, " "))}`);
-  else if (file !== "app.html") console.warn(`${file} has no keywords`);
+  else console.warn(`${file} has no keywords`);
 }
 const updated = index.replace(
   COPY_RE,

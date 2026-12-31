@@ -193,8 +193,14 @@ main {
 - CSS should be in `<style>` tags (no external stylesheets per calculator)
 - Goal: Standalone, portable files that can be moved or hosted independently
 - Exception: Unit conversion tooling uses shared `unit-conversion-formulas.js` and `unit-conversion-custom-units.js`
-- Exception: `manifest.webmanifest`, `sw.js` and the two `app-icon-*.png` files make the whole site one installable app. Pages link the manifest. The app opens `app.html`, whose menu and offline copy are both built from the links on `index.html`, so list new tools there only, inside an element with `data-app-group`, in alphabetical order within the group. Links without it, such as reference pages, stay out of the app
-- Every tool and reference page has a visible `<p class="keywords">Keywords: …</p>` line under "Last updated". Use general phrases people might search for. `scripts/copy-keywords.mjs` copies them to `index.html` for the app's search, and runs on every push
+- Exception: the site is also four installable apps, one per folder: `electronics/`, `data/`, `radio/`, and `all/` for everything
+  - Each tool page lives in one of the first three folders and links `manifest.webmanifest`, `icon-192.png` and `../directory-override.css`
+  - `all/` has no tool pages. Its worker shows the other folders' pages inside it, such as `/radio/x.html` as `/all/radio/x.html`. Keep links between tools relative, and within one folder, so they work in both places
+  - Never give an app the whole site as its scope: browsers then won't offer the others
+  - The menus and offline copies are built from the links on the root `index.html`, so list new tools there only, inside an element with `data-app-group`, in alphabetical order within the group. Links without it, such as reference pages, stay out of the apps. If a tool needs another file, name it in the link's `data-needs`
+  - The four menu pages share `shared/app.js`, `shared/app.css` and `shared/app-worker.js`
+  - `404.html` forwards addresses from before the folders. The root `sw.js` only removes the old single app
+- Every tool and reference page has a visible `<p class="keywords">Keywords: …</p>` line under "Last updated". Use general phrases people might search for. `scripts/copy-keywords.mjs` copies them to the root `index.html` for the apps' search, and runs on every push
 - Do NOT create calculator-specific CSS or JS files unless shared across multiple pages
 
 ---

@@ -1,0 +1,1862 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#f7f7f2" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#111713" media="(prefers-color-scheme: dark)" />
+    <title>Ohm's Law Calculator</title>
+    <style>
+      :root {
+        --page-bg: #f7f7f2;
+        --panel-bg: #ffffff;
+        --field-bg: #ffffff;
+        --text: #1f2520;
+        --muted: #5c645d;
+        --border: #d9ddd4;
+        --accent: #1d6b43;
+        --accent-soft: #eef6ef;
+        --danger: #b42318;
+      }
+
+      :root[data-theme="dark"] {
+        --page-bg: #111713;
+        --panel-bg: #1a241d;
+        --field-bg: #131b15;
+        --text: #e5efe6;
+        --muted: #b2beb4;
+        --border: #3a4d40;
+        --accent: #81d39d;
+        --accent-soft: #23362a;
+        --danger: #ff8d8d;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        background: var(--page-bg);
+        color: var(--text);
+        font-family: "Segoe UI", Helvetica, Arial, sans-serif;
+        line-height: 1.5;
+      }
+
+      main {
+        width: min(100%, 96rem);
+        margin: 0 auto;
+        padding: 2rem 1rem 3rem;
+      }
+
+      header {
+        margin-bottom: 1rem;
+      }
+
+      h1 {
+        margin: 0;
+        font-size: clamp(2rem, 5vw, 2.75rem);
+        line-height: 1.1;
+      }
+
+      h2 {
+        margin: 0 0 1rem;
+        font-size: 1rem;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: var(--muted);
+      }
+
+      section {
+        background: var(--panel-bg);
+        border: 1px solid var(--border);
+        padding: 1rem;
+      }
+
+      .subtitle {
+        margin: 0.5rem 0 0;
+        color: var(--muted);
+        font-size: 0.98rem;
+      }
+
+      .top-actions {
+        margin-top: 0.75rem;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.6rem;
+      }
+
+      .action-btn {
+        border: 1px solid var(--border);
+        background: var(--panel-bg);
+        color: var(--text);
+        padding: 0.45rem 0.75rem;
+        font: inherit;
+        font-size: 0.9rem;
+        line-height: 1.2;
+        cursor: pointer;
+      }
+
+      .action-btn:hover {
+        border-color: var(--accent);
+        color: var(--accent);
+      }
+
+      a.action-btn {
+        display: inline-block;
+        text-decoration: none;
+      }
+
+      .hosted-note {
+        margin: 0.55rem 0 0;
+        color: var(--muted);
+        font-size: 0.88rem;
+      }
+
+      .attribution-block[hidden] {
+        display: none !important;
+      }
+
+      .attribution-link {
+        color: inherit;
+        text-decoration: underline;
+      }
+
+      .cards {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+        align-items: start;
+        gap: 1rem;
+        margin-top: 1rem;
+      }
+
+      #cards {
+        background: transparent;
+        border: 0;
+        padding: 0;
+      }
+
+      .add-card-shell {
+        align-self: start;
+      }
+
+      /* Invisible but present: gives the button tile the same header
+         height as a real card, so its buttons start level with the
+         inputs of any card sharing its grid row instead of floating
+         above them. */
+      .add-card-header-spacer {
+        visibility: hidden;
+      }
+
+      .add-card-actions {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 0.6rem;
+      }
+
+      .add-card-btn {
+        border-style: dashed;
+        width: 100%;
+        min-width: 0;
+        min-height: 4.7rem;
+        padding: 0.8rem 1rem;
+        text-align: left;
+      }
+
+      .card {
+        display: grid;
+        gap: 1rem;
+        background: transparent;
+        border: 0;
+        padding: 0;
+      }
+
+      .card-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem;
+      }
+
+      .remove-card-btn {
+        padding: 0.28rem 0.55rem;
+        font-size: 0.78rem;
+        line-height: 1.2;
+      }
+
+      /* When any card in a grid row needs a second line for its header, every
+         card in that row stacks its header, so the bodies below stay level
+         with each other. Stacking also hands the title the full card width,
+         which is usually enough for it to stop wrapping. */
+      .card.is-header-stacked .card-header {
+        flex-direction: column;
+        align-items: flex-start;
+        justify-content: flex-start;
+      }
+
+      .card.is-header-stacked .remove-card-btn {
+        white-space: nowrap;
+      }
+
+      .calculator-label {
+        margin: 0;
+        color: var(--muted);
+        font-size: 0.9rem;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+      }
+
+      .card-section {
+        margin-top: 0;
+      }
+
+      .grid {
+        display: grid;
+        gap: 0.75rem;
+        grid-template-columns: 1fr;
+      }
+
+      .field {
+        display: grid;
+        gap: 0.35rem;
+      }
+
+      .component-row-actions {
+        display: flex;
+        gap: 0.5rem;
+        flex-wrap: wrap;
+      }
+
+      .component-row-btn {
+        padding: 0.4rem 0.65rem;
+        font-size: 0.86rem;
+      }
+
+      /* Every row carries a fixed-width schematic column on its left, so a
+         drawn part sits beside the input it belongs to. Rows butt together
+         with no gap, which is what lets one row's wires meet the next and
+         read as a single circuit; the breathing room comes from padding
+         inside the fields instead. */
+      .component-row {
+        display: grid;
+        /* minmax(0, 1fr) rather than 1fr: a number input reports a wide
+           intrinsic minimum, and a plain 1fr track would honour it and push
+           the row wider than the card. */
+        grid-template-columns: 5rem minmax(0, 1fr);
+        column-gap: 0.6rem;
+        align-items: center;
+      }
+
+      .component-diagram {
+        position: relative;
+        align-self: stretch;
+        color: var(--muted);
+      }
+
+      .component-fields {
+        display: grid;
+        grid-template-columns: 2.4rem minmax(0, 1fr) auto;
+        gap: 0.4rem;
+        align-items: center;
+        padding: 0.3rem 0;
+      }
+
+      .component-label {
+        color: var(--muted);
+        font-size: 0.9rem;
+      }
+
+      .wire {
+        position: absolute;
+        background: currentColor;
+      }
+
+      .wire-vertical {
+        top: 0;
+        bottom: 0;
+        width: 2px;
+        margin-left: -1px;
+      }
+
+      .wire-horizontal {
+        top: 50%;
+        height: 2px;
+        margin-top: -1px;
+      }
+
+      .wire-terminal {
+        width: 0.45rem;
+        height: 0.45rem;
+        margin: -0.225rem 0 0 -0.225rem;
+        border-radius: 50%;
+      }
+
+      /* The symbol masks the wire running behind it, so a part reads as a
+         break in the circuit rather than a line straight through it. */
+      .component-symbol {
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        width: 2.4rem;
+        height: 1.2rem;
+        background: var(--panel-bg);
+        transform: translate(-50%, -50%);
+      }
+
+      /* Series: one spine down the column with every part in line on it. */
+      [data-topology="series"] .wire-rail-left,
+      [data-topology="series"] .wire-rail-right,
+      [data-topology="series"] .wire-rung,
+      [data-topology="series"] .wire-terminal-left,
+      [data-topology="series"] .wire-terminal-right {
+        display: none;
+      }
+
+      [data-topology="series"] .wire-spine {
+        left: 50%;
+      }
+
+      /* Series parts sit in a vertical chain, so the symbol turns a quarter
+         turn to face the way the current runs. */
+      [data-topology="series"] .component-symbol {
+        transform: translate(-50%, -50%) rotate(90deg);
+      }
+
+      [data-topology="series"] .wire-terminal-top {
+        left: 50%;
+        top: 0;
+      }
+
+      [data-topology="series"] .wire-terminal-bottom {
+        left: 50%;
+        top: 100%;
+      }
+
+      /* Only the ends of the chain are terminals; the joins between rows are
+         already continuous wire. */
+      [data-topology="series"] .component-row:not(:first-child) .wire-terminal-top,
+      [data-topology="series"] .component-row:not(:last-child) .wire-terminal-bottom {
+        display: none;
+      }
+
+      /* Parallel: two rails with the parts as rungs between them. */
+      [data-topology="parallel"] .wire-spine,
+      [data-topology="parallel"] .wire-terminal-top,
+      [data-topology="parallel"] .wire-terminal-bottom {
+        display: none;
+      }
+
+      [data-topology="parallel"] .wire-rail-left {
+        left: 0.6rem;
+      }
+
+      [data-topology="parallel"] .wire-rail-right {
+        left: calc(100% - 0.6rem);
+      }
+
+      [data-topology="parallel"] .wire-rung {
+        left: 0.6rem;
+        right: 0.6rem;
+      }
+
+      /* Both rails stop at the last rung rather than dangling past it. */
+      [data-topology="parallel"] .component-row:last-child .wire-rail-left,
+      [data-topology="parallel"] .component-row:last-child .wire-rail-right {
+        bottom: 50%;
+      }
+
+      [data-topology="parallel"] .wire-terminal-left {
+        left: 0.6rem;
+        top: 0;
+      }
+
+      [data-topology="parallel"] .wire-terminal-right {
+        left: calc(100% - 0.6rem);
+        top: 0;
+      }
+
+      [data-topology="parallel"] .component-row:not(:first-child) .wire-terminal-left,
+      [data-topology="parallel"] .component-row:not(:first-child) .wire-terminal-right {
+        display: none;
+      }
+
+      .input-row {
+        display: flex;
+        align-items: stretch;
+        gap: 0.4rem;
+      }
+
+      .unit-select {
+        border: 1px solid var(--border);
+        border-radius: 0;
+        background: var(--field-bg);
+        color: var(--text);
+        font: inherit;
+        padding: 0.75rem 0.6rem;
+        min-width: 5.2rem;
+      }
+
+      .unit-select:focus {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+        border-color: var(--accent);
+      }
+
+      label {
+        font-weight: 600;
+      }
+
+      input {
+        width: 100%;
+        padding: 0.75rem 0.85rem;
+        border: 1px solid var(--border);
+        border-radius: 0;
+        background: var(--field-bg);
+        color: var(--text);
+        font: inherit;
+      }
+
+      input:focus {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+        border-color: var(--accent);
+      }
+
+      input.input-used {
+        border-color: var(--accent);
+        background: var(--accent-soft);
+      }
+
+      .clear-input-btn {
+        border: 1px solid var(--border);
+        background: var(--panel-bg);
+        color: var(--muted);
+        font: inherit;
+        font-size: 0.85rem;
+        min-width: 2rem;
+        padding: 0 0.5rem;
+        cursor: pointer;
+        visibility: hidden;
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 120ms ease;
+      }
+
+      .clear-input-btn:hover {
+        border-color: var(--accent);
+        color: var(--accent);
+      }
+
+      .clear-input-btn.is-visible {
+        visibility: visible;
+        opacity: 1;
+        pointer-events: auto;
+      }
+
+      .status {
+        margin-top: 0;
+        color: var(--muted);
+        font-size: 0.9rem;
+        min-height: 1.25em;
+      }
+
+      .status.error {
+        color: var(--danger);
+      }
+
+      .output-value {
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        width: 100%;
+        min-height: 2.65rem;
+        padding: 0.75rem 0.85rem;
+        border: 1px solid var(--border);
+        background: var(--field-bg);
+        font-size: 1.05rem;
+        font-weight: 700;
+        color: var(--text);
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .formulas-section {
+        margin-top: 1.5rem;
+      }
+
+      .formula-note {
+        margin-top: 0;
+        padding: 0.8rem 0.9rem;
+        background: var(--accent-soft);
+        color: var(--muted);
+        font-size: 0.92rem;
+        display: grid;
+        gap: 0.3rem;
+      }
+
+      @media (max-width: 560px) {
+        main {
+          padding: 1.25rem 0.9rem 2rem;
+        }
+
+        .grid {
+          grid-template-columns: 1fr;
+        }
+
+        .cards {
+          grid-template-columns: 1fr;
+        }
+
+        /* The narrowest screens give the schematic less room and let the
+           unit select shrink, so the value box stays usable. */
+        .component-row {
+          grid-template-columns: 3.6rem minmax(0, 1fr);
+        }
+
+        .component-fields .unit-select {
+          min-width: 4.4rem;
+        }
+
+        .add-card-btn {
+          width: 100%;
+        }
+
+        .add-card-actions {
+          grid-template-columns: 1fr;
+          width: 100%;
+        }
+      }
+
+      .page-footer {
+        margin: 2rem 0 0;
+        padding-top: 0.75rem;
+        border-top: 1px solid var(--border);
+        color: var(--muted);
+        font-size: 0.82rem;
+        text-align: center;
+      }
+    </style>
+    <link rel="stylesheet" href="../directory-override.css" />
+    <link rel="manifest" href="manifest.webmanifest" />
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>Ohm's Law Calculator</h1>
+        <p class="subtitle">
+          Live calculator cards for V = I x R and P = I x V. Enter any two values
+          and the rest are solved in real time. Series and parallel cards give the
+          equivalent resistance, capacitance, or inductance of a network.
+        </p>
+        <div class="top-actions">
+          <a class="action-btn" href="index.html">Back to index</a>
+          <button
+            id="toggle-theme-btn"
+            class="action-btn"
+            type="button"
+            aria-pressed="false"
+          >
+            Theme: Auto
+          </button>
+          <button
+            id="toggle-attribution-btn"
+            class="action-btn"
+            type="button"
+            aria-expanded="true"
+          >
+            Hide attribution
+          </button>
+        </div>
+
+        <div id="attribution-block" class="attribution-block">
+          <p id="hosted-note" class="hosted-note">
+            Did you know: this calculator can be saved and used locally!
+          </p>
+          <p class="hosted-note">
+            CC BY-SA 4.0 • By NomDeTom •
+            <a
+              class="attribution-link"
+              href="https://github.com/nomdetom/nomdetom.github.io"
+              >GitHub repo</a
+            >
+            •
+            <a class="attribution-link" href="https://buymeacoffee.com/nomdetom"
+              >Buy me a coffee</a
+            >
+          </p>
+        </div>
+      </header>
+
+      <section id="cards" class="cards" aria-live="polite">
+        <div id="add-card-shell" class="card add-card-shell">
+          <div class="card-header add-card-header-spacer" aria-hidden="true">
+            <p class="calculator-label">Add a calculator</p>
+            <button type="button" class="action-btn remove-card-btn" tabindex="-1" disabled>
+              Remove calculator
+            </button>
+          </div>
+          <div id="add-card-actions" class="add-card-actions">
+            <button id="add-ohm-card" class="action-btn add-card-btn" type="button">
+              Add Ohm's Law Calculator
+            </button>
+            <button id="reset-all-cards" class="action-btn add-card-btn" type="button">
+              Reset all calculators
+            </button>
+            <button
+              class="action-btn add-card-btn add-network-card-btn"
+              type="button"
+              data-component="resistor"
+              data-topology="series"
+            >
+              Add Series Resistor Calculator
+            </button>
+            <button
+              class="action-btn add-card-btn add-network-card-btn"
+              type="button"
+              data-component="resistor"
+              data-topology="parallel"
+            >
+              Add Parallel Resistor Calculator
+            </button>
+            <button
+              class="action-btn add-card-btn add-network-card-btn"
+              type="button"
+              data-component="capacitor"
+              data-topology="series"
+            >
+              Add Series Capacitor Calculator
+            </button>
+            <button
+              class="action-btn add-card-btn add-network-card-btn"
+              type="button"
+              data-component="capacitor"
+              data-topology="parallel"
+            >
+              Add Parallel Capacitor Calculator
+            </button>
+            <button
+              class="action-btn add-card-btn add-network-card-btn"
+              type="button"
+              data-component="inductor"
+              data-topology="series"
+            >
+              Add Series Inductor Calculator
+            </button>
+            <button
+              class="action-btn add-card-btn add-network-card-btn"
+              type="button"
+              data-component="inductor"
+              data-topology="parallel"
+            >
+              Add Parallel Inductor Calculator
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <section class="formulas-section" aria-label="Formulas used">
+        <h2>Formulas</h2>
+        <p class="formula-note">
+          <span>V = I x R</span>
+          <span>P = I x V</span>
+          <span>Series equivalent resistance: R(eq) = R1 + R2 + R3 + ...</span>
+          <span>Parallel equivalent resistance: 1 / R(eq) = 1/R1 + 1/R2 + 1/R3 + ...</span>
+          <span>Series equivalent capacitance: 1 / C(eq) = 1/C1 + 1/C2 + 1/C3 + ...</span>
+          <span>Parallel equivalent capacitance: C(eq) = C1 + C2 + C3 + ...</span>
+          <span>Series equivalent inductance: L(eq) = L1 + L2 + L3 + ...</span>
+          <span>Parallel equivalent inductance: 1 / L(eq) = 1/L1 + 1/L2 + 1/L3 + ...</span>
+          <span>Inductor formulas assume no mutual coupling between the parts.</span>
+        </p>
+      </section>
+    </main>
+
+    <footer class="page-footer">
+      Last updated: <time datetime="2026-10-01">1 October 2026</time>
+      <p class="keywords">Keywords: voltage, current, resistance, power, volts, amps, ohms, watts, V = IR, series resistors, parallel resistors, capacitors, inductors, basic electronics</p>
+    </footer>
+
+
+    <script>
+      (function () {
+        var toggleThemeButton = document.getElementById("toggle-theme-btn");
+        var attributionBlock = document.getElementById("attribution-block");
+        var toggleAttributionButton = document.getElementById(
+          "toggle-attribution-btn",
+        );
+        var cardsContainer = document.getElementById("cards");
+        var addCardActions = document.getElementById("add-card-actions");
+        var addCardShell = document.getElementById("add-card-shell");
+        var addOhmCardButton = document.getElementById("add-ohm-card");
+        var resetAllCardsButton = document.getElementById("reset-all-cards");
+        var cardCount = 0;
+
+        var THEME_STORAGE_KEY = "nomdetom-theme-mode";
+        var autoThemeMediaQuery = window.matchMedia
+          ? window.matchMedia("(prefers-color-scheme: dark)")
+          : null;
+        var themeMode = "auto";
+
+        function capitalizeWord(value) {
+          return value.charAt(0).toUpperCase() + value.slice(1);
+        }
+
+        function getStoredThemeMode() {
+          var stored = localStorage.getItem(THEME_STORAGE_KEY);
+          if (stored === "light" || stored === "dark" || stored === "auto") {
+            return stored;
+          }
+          return "auto";
+        }
+
+        function getResolvedTheme(mode) {
+          if (mode === "auto") {
+            return autoThemeMediaQuery && autoThemeMediaQuery.matches
+              ? "dark"
+              : "light";
+          }
+          return mode === "dark" ? "dark" : "light";
+        }
+
+        function getNextThemeMode(mode) {
+          if (mode === "light") return "dark";
+          if (mode === "dark") return "auto";
+          return "light";
+        }
+
+        function updateThemeButton(mode) {
+          toggleThemeButton.textContent = "Theme: " + capitalizeWord(mode);
+          toggleThemeButton.setAttribute(
+            "aria-label",
+            "Theme mode " + mode + ". Activate to switch mode.",
+          );
+        }
+
+        function applyThemeMode(mode, shouldPersist) {
+          themeMode =
+            mode === "light" || mode === "dark" || mode === "auto"
+              ? mode
+              : "auto";
+          var resolved = getResolvedTheme(themeMode);
+          document.documentElement.setAttribute("data-theme", resolved);
+          toggleThemeButton.setAttribute(
+            "aria-pressed",
+            themeMode === "dark" ? "true" : "false",
+          );
+          updateThemeButton(themeMode);
+
+          if (shouldPersist) {
+            localStorage.setItem(THEME_STORAGE_KEY, themeMode);
+          }
+        }
+
+        toggleThemeButton.addEventListener("click", function () {
+          applyThemeMode(getNextThemeMode(themeMode), true);
+        });
+
+        if (autoThemeMediaQuery) {
+          if (autoThemeMediaQuery.addEventListener) {
+            autoThemeMediaQuery.addEventListener("change", function () {
+              if (themeMode === "auto") {
+                applyThemeMode("auto", false);
+              }
+            });
+          } else if (autoThemeMediaQuery.addListener) {
+            autoThemeMediaQuery.addListener(function () {
+              if (themeMode === "auto") {
+                applyThemeMode("auto", false);
+              }
+            });
+          }
+        }
+
+        toggleAttributionButton.addEventListener("click", function () {
+          var isHidden = attributionBlock.hasAttribute("hidden");
+          if (isHidden) {
+            attributionBlock.removeAttribute("hidden");
+            toggleAttributionButton.textContent = "Hide attribution";
+            toggleAttributionButton.setAttribute("aria-expanded", "true");
+          } else {
+            attributionBlock.setAttribute("hidden", "hidden");
+            toggleAttributionButton.textContent = "Show attribution";
+            toggleAttributionButton.setAttribute("aria-expanded", "false");
+          }
+        });
+
+        function toNullableNonNegativeNumber(value) {
+          if (value == null) return null;
+          var trimmed = String(value).trim();
+          if (!trimmed) return null;
+          var parsed = parseFloat(trimmed);
+          if (!Number.isFinite(parsed)) return null;
+          return Math.max(0, parsed);
+        }
+
+        function ensureSuppressedMap(card) {
+          if (!card._suppressedKeys) {
+            card._suppressedKeys = { v: false, i: false, r: false, p: false };
+          }
+          return card._suppressedKeys;
+        }
+
+        function ensureManualMap(card) {
+          if (!card._manualKeys) {
+            card._manualKeys = { v: false, i: false, r: false, p: false };
+          }
+          return card._manualKeys;
+        }
+
+        function isSuppressed(card, key) {
+          return Boolean(ensureSuppressedMap(card)[key]);
+        }
+
+        function setSuppressed(card, key, suppressed) {
+          ensureSuppressedMap(card)[key] = Boolean(suppressed);
+        }
+
+        function isManual(card, key) {
+          return Boolean(ensureManualMap(card)[key]);
+        }
+
+        function setManual(card, key, manual) {
+          ensureManualMap(card)[key] = Boolean(manual);
+        }
+
+        var UNIT_FACTORS = {
+          v: {
+            uV: 1e-6,
+            mV: 1e-3,
+            V: 1,
+            kV: 1e3,
+          },
+          i: {
+            uA: 1e-6,
+            mA: 1e-3,
+            A: 1,
+            kA: 1e3,
+          },
+          r: {
+            mOhm: 1e-3,
+            Ohm: 1,
+            kOhm: 1e3,
+            MOhm: 1e6,
+          },
+          p: {
+            uW: 1e-6,
+            mW: 1e-3,
+            W: 1,
+            kW: 1e3,
+            MW: 1e6,
+          },
+          c: {
+            pF: 1e-12,
+            nF: 1e-9,
+            uF: 1e-6,
+            mF: 1e-3,
+            F: 1,
+          },
+          l: {
+            nH: 1e-9,
+            uH: 1e-6,
+            mH: 1e-3,
+            H: 1,
+          },
+        };
+
+        /**
+         * The three two-terminal parts that combine as a series or parallel
+         * network. `seriesRule` is how a series network combines them; the
+         * parallel rule is always the other one, so a card only needs the
+         * component and its topology to know which sum to take.
+         */
+        var NETWORK_COMPONENTS = {
+          resistor: {
+            name: "Resistor",
+            quantity: "Resistance",
+            rowPrefix: "R",
+            unitKey: "r",
+            units: ["mOhm", "Ohm", "kOhm", "MOhm"],
+            defaultUnit: "Ohm",
+            placeholder: "e.g. 100",
+            seriesRule: "sum",
+            symbol: "M0,12 H12 L15,6 L21,18 L27,6 L33,18 L36,12 H48",
+          },
+          capacitor: {
+            name: "Capacitor",
+            quantity: "Capacitance",
+            rowPrefix: "C",
+            unitKey: "c",
+            units: ["pF", "nF", "uF", "mF", "F"],
+            defaultUnit: "uF",
+            placeholder: "e.g. 10",
+            seriesRule: "reciprocal",
+            symbol: "M0,12 H20 M20,3 V21 M28,3 V21 M28,12 H48",
+          },
+          inductor: {
+            name: "Inductor",
+            quantity: "Inductance",
+            rowPrefix: "L",
+            unitKey: "l",
+            units: ["nH", "uH", "mH", "H"],
+            defaultUnit: "uH",
+            placeholder: "e.g. 10",
+            seriesRule: "sum",
+            // Humps of radius 5.5 rather than 4: at 4 the coil sat so close
+            // to the wire it read as a wobble in the line, not as a part.
+            symbol:
+              "M0,12 H7.5 a5.5,5.5 0 0,1 11,0 a5.5,5.5 0 0,1 11,0 a5.5,5.5 0 0,1 11,0 H48",
+          },
+        };
+
+        var E_SERIES = {
+          any: null,
+          e6: [1.0, 1.5, 2.2, 3.3, 4.7, 6.8],
+          e12: [1.0, 1.2, 1.5, 1.8, 2.2, 2.7, 3.3, 3.9, 4.7, 5.6, 6.8, 8.2],
+          e24: [
+            1.0, 1.1, 1.2, 1.3, 1.5, 1.6, 1.8, 2.0, 2.2, 2.4, 2.7, 3.0,
+            3.3, 3.6, 3.9, 4.3, 4.7, 5.1, 5.6, 6.2, 6.8, 7.5, 8.2, 9.1,
+          ],
+        };
+
+        function getUnitFactor(key, unit) {
+          var table = UNIT_FACTORS[key] || {};
+          return table[unit] || 1;
+        }
+
+        function snapToSeries(value, seriesKey, mode) {
+          var series = E_SERIES[seriesKey];
+          if (!series || !Number.isFinite(value) || value <= 0) {
+            return value;
+          }
+
+          var exponent = Math.floor(Math.log10(value));
+          var best = value;
+          var bestDiff = Infinity;
+          var bestUp = Infinity;
+          var bestDown = -Infinity;
+          var decadeOffset;
+          var index;
+
+          for (decadeOffset = -1; decadeOffset <= 1; decadeOffset += 1) {
+            var scale = Math.pow(10, exponent + decadeOffset);
+            for (index = 0; index < series.length; index += 1) {
+              var candidate = series[index] * scale;
+              var diff = Math.abs(candidate - value);
+              if (diff < bestDiff) {
+                best = candidate;
+                bestDiff = diff;
+              }
+
+              if (candidate >= value && candidate < bestUp) {
+                bestUp = candidate;
+              }
+
+              if (candidate <= value && candidate > bestDown) {
+                bestDown = candidate;
+              }
+            }
+          }
+
+          if (mode === "up" && Number.isFinite(bestUp)) {
+            return bestUp;
+          }
+
+          if (mode === "down" && Number.isFinite(bestDown)) {
+            return bestDown;
+          }
+
+          return best;
+        }
+
+        function trimTrailingZeros(text) {
+          if (text.indexOf(".") === -1) return text;
+          return text.replace(/\.?0+$/, "");
+        }
+
+        function formatNumber(value) {
+          if (!Number.isFinite(value)) return "";
+          if (value === 0) return "0";
+          var magnitude = Math.abs(value);
+
+          // Six decimal places read well at everyday scales. Capacitance and
+          // inductance in base units run far below a millionth, though, where
+          // fixed decimals would round the whole value away, so those fall
+          // back to significant figures and keep their exponent.
+          if (magnitude >= 1e-4 && magnitude < 1e15) {
+            return trimTrailingZeros(value.toFixed(6));
+          }
+
+          var precise = value.toPrecision(6);
+          var exponentIndex = precise.indexOf("e");
+          if (exponentIndex === -1) return trimTrailingZeros(precise);
+          return (
+            trimTrailingZeros(precise.slice(0, exponentIndex)) +
+            precise.slice(exponentIndex)
+          );
+        }
+
+        function createDebounced(callback, delayMs) {
+          var timerId = null;
+          return function () {
+            if (timerId != null) {
+              window.clearTimeout(timerId);
+            }
+            timerId = window.setTimeout(function () {
+              timerId = null;
+              callback();
+            }, delayMs);
+          };
+        }
+
+        function approximatelyEqual(a, b) {
+          var diff = Math.abs(a - b);
+          var scale = Math.max(1, Math.abs(a), Math.abs(b));
+          return diff <= scale * 0.005;
+        }
+
+        function solveFrom(values, manualMap) {
+          var v = values.v;
+          var i = values.i;
+          var r = values.r;
+          var p = values.p;
+          var solved = null;
+          var source = "";
+          var usedKeys = [];
+
+          function hasBoth(a, b) {
+            return values[a] != null && values[b] != null;
+          }
+
+          var manualOrder = [
+            ["v", "i"],
+            ["v", "r"],
+            ["i", "r"],
+            ["v", "p"],
+            ["i", "p"],
+            ["r", "p"],
+          ];
+          var preferredPair = null;
+
+          if (manualMap) {
+            manualOrder.forEach(function (pair) {
+              if (preferredPair) return;
+              var a = pair[0];
+              var b = pair[1];
+              if (manualMap[a] && manualMap[b] && hasBoth(a, b)) {
+                preferredPair = pair;
+              }
+            });
+          }
+
+          if (
+            (preferredPair && preferredPair[0] === "v" && preferredPair[1] === "i") ||
+            (!preferredPair && v != null && i != null)
+          ) {
+            solved = { v: v, i: i, r: i === 0 ? 0 : v / i, p: v * i };
+            source = "Solved from V and I";
+            usedKeys = ["v", "i"];
+          } else if (
+            (preferredPair && preferredPair[0] === "v" && preferredPair[1] === "r") ||
+            (!preferredPair && v != null && r != null)
+          ) {
+            solved = {
+              v: v,
+              i: r === 0 ? 0 : v / r,
+              r: r,
+              p: r === 0 ? 0 : v * (v / r),
+            };
+            source = "Solved from V and R";
+            usedKeys = ["v", "r"];
+          } else if (
+            (preferredPair && preferredPair[0] === "i" && preferredPair[1] === "r") ||
+            (!preferredPair && i != null && r != null)
+          ) {
+            solved = { v: i * r, i: i, r: r, p: i * i * r };
+            source = "Solved from I and R";
+            usedKeys = ["i", "r"];
+          } else if (
+            (preferredPair && preferredPair[0] === "v" && preferredPair[1] === "p") ||
+            (!preferredPair && v != null && p != null && v !== 0)
+          ) {
+            var iFromVP = p / v;
+            solved = {
+              v: v,
+              i: iFromVP,
+              r: iFromVP === 0 ? 0 : v / iFromVP,
+              p: p,
+            };
+            source = "Solved from V and P";
+            usedKeys = ["v", "p"];
+          } else if (
+            (preferredPair && preferredPair[0] === "i" && preferredPair[1] === "p") ||
+            (!preferredPair && i != null && p != null && i !== 0)
+          ) {
+            var vFromIP = p / i;
+            solved = { v: vFromIP, i: i, r: i === 0 ? 0 : vFromIP / i, p: p };
+            source = "Solved from I and P";
+            usedKeys = ["i", "p"];
+          } else if (
+            (preferredPair && preferredPair[0] === "r" && preferredPair[1] === "p") ||
+            (!preferredPair && r != null && p != null && r !== 0)
+          ) {
+            var iFromRP = Math.sqrt(p / r);
+            solved = { v: iFromRP * r, i: iFromRP, r: r, p: p };
+            source = "Solved from R and P";
+            usedKeys = ["r", "p"];
+          }
+
+          return { solved: solved, source: source, usedKeys: usedKeys };
+        }
+
+        function readValues(card) {
+          function readScaledValue(key) {
+            if (isSuppressed(card, key)) return null;
+            var input = card.querySelector(".input-" + key);
+            var unitSelect = card.querySelector(".unit-" + key);
+            var rawValue = toNullableNonNegativeNumber(input.value);
+            if (rawValue == null) return null;
+            var unit = unitSelect ? unitSelect.value : null;
+            return rawValue * getUnitFactor(key, unit);
+          }
+
+          return {
+            v: readScaledValue("v"),
+            i: readScaledValue("i"),
+            r: readScaledValue("r"),
+            p: readScaledValue("p"),
+          };
+        }
+
+        function writeValues(card, solved) {
+          function writeScaledValue(key, baseValue) {
+            if (isSuppressed(card, key)) return;
+            if (isManual(card, key)) return;
+            var input = card.querySelector(".input-" + key);
+            var unitSelect = card.querySelector(".unit-" + key);
+            var unit = unitSelect ? unitSelect.value : null;
+            var factor = getUnitFactor(key, unit);
+            input.value = formatNumber(baseValue / factor);
+          }
+
+          writeScaledValue("v", solved.v);
+          writeScaledValue("i", solved.i);
+          writeScaledValue("r", solved.r);
+          writeScaledValue("p", solved.p);
+        }
+
+        function clearUsedInputHighlights(card) {
+          var inputs = card.querySelectorAll("input");
+          inputs.forEach(function (input) {
+            input.classList.remove("input-used");
+          });
+        }
+
+        function updateClearButtonsVisibility(card, usedKeys) {
+          var activeUsedKeys = usedKeys || [];
+          var clearButtons = card.querySelectorAll(".clear-input-btn");
+          clearButtons.forEach(function (button) {
+            var key = button.getAttribute("data-key");
+            var shouldShow =
+              activeUsedKeys.indexOf(key) !== -1 ||
+              (isManual(card, key) && !isSuppressed(card, key));
+
+            if (shouldShow) {
+              button.classList.add("is-visible");
+            } else {
+              button.classList.remove("is-visible");
+            }
+          });
+        }
+
+        function highlightUsedInputs(card, usedKeys) {
+          clearUsedInputHighlights(card);
+          usedKeys.forEach(function (key) {
+            var input = card.querySelector(".input-" + key);
+            if (input) {
+              input.classList.add("input-used");
+            }
+          });
+          updateClearButtonsVisibility(card, usedKeys);
+        }
+
+        function checkConsistency(values, solved) {
+          var keys = ["v", "i", "r", "p"];
+          for (var idx = 0; idx < keys.length; idx += 1) {
+            var key = keys[idx];
+            if (values[key] == null) continue;
+            if (!approximatelyEqual(values[key], solved[key])) {
+              return false;
+            }
+          }
+          return true;
+        }
+
+        function calculateCard(card) {
+          var values = readValues(card);
+          var knownCount = 0;
+          [values.v, values.i, values.r, values.p].forEach(function (n) {
+            if (n != null) knownCount += 1;
+          });
+
+          var status = card.querySelector(".status");
+          status.classList.remove("error");
+
+          if (knownCount < 2) {
+            card._lastUsedKeys = [];
+            clearUsedInputHighlights(card);
+            updateClearButtonsVisibility(card, []);
+            status.textContent = "Enter at least two values to solve the others.";
+            return;
+          }
+
+          var result = solveFrom(values, ensureManualMap(card));
+          if (!result.solved) {
+            card._lastUsedKeys = [];
+            clearUsedInputHighlights(card);
+            updateClearButtonsVisibility(card, []);
+            status.classList.add("error");
+            status.textContent = "These values cannot be solved (check for zero-division).";
+            return;
+          }
+
+          var consistent = checkConsistency(values, result.solved);
+          writeValues(card, result.solved);
+          highlightUsedInputs(card, result.usedKeys || []);
+          card._lastUsedKeys = (result.usedKeys || []).slice();
+
+          if (!consistent) {
+            status.classList.add("error");
+            status.textContent =
+              result.source +
+              ". Inputs were inconsistent, so this priority pair was used.";
+            return;
+          }
+
+          status.textContent = result.source + ".";
+        }
+
+        // A card header is a single flex line that the title and the Remove
+        // button share. A long title, or a button label that wraps inside the
+        // button, pushes that header to two lines and the card bodies in the
+        // grid row stop lining up. When it happens to any card in a row, every
+        // card in the row stacks its header instead.
+        var HEADER_STACKED_CLASS = "is-header-stacked";
+
+        function isMultiLine(element) {
+          var style = window.getComputedStyle(element);
+          var lineHeight = parseFloat(style.lineHeight);
+          if (!Number.isFinite(lineHeight)) {
+            lineHeight = parseFloat(style.fontSize) * 1.2;
+          }
+          var vertical =
+            parseFloat(style.paddingTop) +
+            parseFloat(style.paddingBottom) +
+            parseFloat(style.borderTopWidth) +
+            parseFloat(style.borderBottomWidth);
+          var contentHeight = element.getBoundingClientRect().height - vertical;
+          // Half a line of slack, so rounding never reads as a second line.
+          return contentHeight > lineHeight * 1.5;
+        }
+
+        function headerNeedsStacking(card) {
+          var label = card.querySelector(".calculator-label");
+          var button = card.querySelector(".remove-card-btn");
+          return (
+            (label != null && isMultiLine(label)) ||
+            (button != null && isMultiLine(button))
+          );
+        }
+
+        /** Cards in one grid row share a top, since the grid aligns to start. */
+        function groupCardsByGridRow(cards) {
+          var rows = [];
+          cards.forEach(function (card) {
+            var top = card.getBoundingClientRect().top;
+            var row = null;
+            for (var index = 0; index < rows.length; index += 1) {
+              if (Math.abs(rows[index].top - top) < 2) {
+                row = rows[index];
+                break;
+              }
+            }
+            if (!row) {
+              row = { top: top, cards: [] };
+              rows.push(row);
+            }
+            row.cards.push(card);
+          });
+          return rows;
+        }
+
+        function syncCardHeaderLayout() {
+          var cards = Array.prototype.slice.call(
+            cardsContainer.querySelectorAll(".calculator-card"),
+          );
+          if (!cards.length) return;
+
+          // Measure the unstacked layout every time. Stacking relieves the
+          // crowding that called for it, so testing the current layout instead
+          // would flip the two states back and forth.
+          cards.forEach(function (card) {
+            card.classList.remove(HEADER_STACKED_CLASS);
+          });
+
+          groupCardsByGridRow(cards).forEach(function (row) {
+            if (!row.cards.some(headerNeedsStacking)) return;
+            row.cards.forEach(function (card) {
+              card.classList.add(HEADER_STACKED_CLASS);
+            });
+          });
+        }
+
+        var scheduleHeaderSync = createDebounced(syncCardHeaderLayout, 60);
+
+        if (typeof ResizeObserver !== "undefined") {
+          var lastCardsWidth = null;
+          new ResizeObserver(function (entries) {
+            var width = entries[0].contentRect.width;
+            // Only a width change can re-wrap a header. Ignoring height also
+            // keeps this observer from re-firing on its own class changes.
+            if (lastCardsWidth != null && Math.abs(width - lastCardsWidth) < 1) {
+              return;
+            }
+            lastCardsWidth = width;
+            scheduleHeaderSync();
+          }).observe(cardsContainer);
+        } else {
+          window.addEventListener("resize", scheduleHeaderSync);
+        }
+
+        function wireRemoveCardButton(card) {
+          var removeButton = card.querySelector(".remove-card-btn");
+          if (!removeButton) return;
+
+          removeButton.addEventListener("click", function () {
+            if (card.parentNode === cardsContainer) {
+              cardsContainer.removeChild(card);
+              cardsContainer.appendChild(addCardShell);
+              // Removing a card rewidens the rest, so the rows regroup.
+              syncCardHeaderLayout();
+            }
+          });
+        }
+
+        function buildOhmCard() {
+          cardCount += 1;
+          var card = document.createElement("section");
+          card.className = "card calculator-card";
+          var scheduleCalculate = createDebounced(function () {
+            calculateCard(card);
+          }, 220);
+          card.innerHTML =
+            '<div class="card-header"><p class="calculator-label">Ohm\'s Law Calculator ' +
+            cardCount +
+            '</p><button type="button" class="action-btn remove-card-btn" aria-label="Remove this calculator">Remove calculator</button></div>' +
+            '<section class="card-section">' +
+            "<h2>Inputs</h2>" +
+            '<div class="grid">' +
+            '<label class="field">Voltage V<span class="input-row"><input class="input-v" data-key="v" type="number" min="0" step="any" placeholder="e.g. 12" /><select class="unit-select unit-v" aria-label="Voltage unit" data-key="v" data-prev-unit="V"><option value="uV">uV</option><option value="mV">mV</option><option value="V" selected>V</option><option value="kV">kV</option></select><button type="button" class="clear-input-btn" data-key="v" aria-label="Clear voltage input">X</button></span></label>' +
+            '<label class="field">Current I<span class="input-row"><input class="input-i" data-key="i" type="number" min="0" step="any" placeholder="e.g. 2" /><select class="unit-select unit-i" aria-label="Current unit" data-key="i" data-prev-unit="A"><option value="uA">uA</option><option value="mA">mA</option><option value="A" selected>A</option><option value="kA">kA</option></select><button type="button" class="clear-input-btn" data-key="i" aria-label="Clear current input">X</button></span></label>' +
+            '<label class="field">Resistance R<span class="input-row"><input class="input-r" data-key="r" type="number" min="0" step="any" placeholder="e.g. 6" /><select class="unit-select unit-r" aria-label="Resistance unit" data-key="r" data-prev-unit="Ohm"><option value="mOhm">mOhm</option><option value="Ohm" selected>Ohm</option><option value="kOhm">kOhm</option><option value="MOhm">MOhm</option></select><button type="button" class="clear-input-btn" data-key="r" aria-label="Clear resistance input">X</button></span></label>' +
+            '<label class="field">Power P<span class="input-row"><input class="input-p" data-key="p" type="number" min="0" step="any" placeholder="e.g. 24" /><select class="unit-select unit-p" aria-label="Power unit" data-key="p" data-prev-unit="W"><option value="uW">uW</option><option value="mW">mW</option><option value="W" selected>W</option><option value="kW">kW</option><option value="MW">MW</option></select><button type="button" class="clear-input-btn" data-key="p" aria-label="Clear power input">X</button></span></label>' +
+            "</div>" +
+            "</section>" +
+            '<section class="card-section">' +
+            "<h2>Outputs</h2>" +
+            '<div class="status" aria-live="polite">Enter at least two values to solve the others.</div>' +
+            "</section>";
+
+          ensureSuppressedMap(card);
+          ensureManualMap(card);
+
+          var fields = card.querySelectorAll("input");
+          fields.forEach(function (input) {
+            input.addEventListener("input", function () {
+              var key = input.getAttribute("data-key");
+              if (key) {
+                setManual(card, key, toNullableNonNegativeNumber(input.value) != null);
+                setSuppressed(
+                  card,
+                  key,
+                  toNullableNonNegativeNumber(input.value) == null,
+                );
+              }
+              scheduleCalculate();
+            });
+            input.addEventListener("focus", function () {
+              var key = input.getAttribute("data-key");
+              var previousKey = card._lastFocusedKey;
+
+              if (key && previousKey && previousKey !== key) {
+                setSuppressed(card, "v", false);
+                setSuppressed(card, "i", false);
+                setSuppressed(card, "r", false);
+                setSuppressed(card, "p", false);
+                card._lastUsedKeys = [];
+                clearUsedInputHighlights(card);
+                updateClearButtonsVisibility(card, []);
+                var status = card.querySelector(".status");
+                if (status) {
+                  status.classList.remove("error");
+                  status.textContent = "Enter at least two values to solve the others.";
+                }
+              }
+
+              card._lastFocusedKey = key;
+            });
+            input.addEventListener("change", function () {
+              var key = input.getAttribute("data-key");
+              if (key) {
+                setManual(card, key, toNullableNonNegativeNumber(input.value) != null);
+                setSuppressed(
+                  card,
+                  key,
+                  toNullableNonNegativeNumber(input.value) == null,
+                );
+              }
+              calculateCard(card);
+            });
+          });
+
+          var unitSelects = card.querySelectorAll(".unit-select");
+          unitSelects.forEach(function (select) {
+            select.addEventListener("change", function () {
+              var key = select.getAttribute("data-key");
+              var input = card.querySelector(".input-" + key);
+              if (!input) return;
+
+              var prevUnit = select.getAttribute("data-prev-unit") || select.value;
+              var nextUnit = select.value;
+              var rawValue = toNullableNonNegativeNumber(input.value);
+
+              if (rawValue != null && prevUnit !== nextUnit) {
+                var valueInBase = rawValue * getUnitFactor(key, prevUnit);
+                var converted = valueInBase / getUnitFactor(key, nextUnit);
+                input.value = formatNumber(converted);
+              }
+
+              select.setAttribute("data-prev-unit", nextUnit);
+              calculateCard(card);
+            });
+          });
+
+          var clearButtons = card.querySelectorAll(".clear-input-btn");
+          clearButtons.forEach(function (button) {
+            button.addEventListener("click", function () {
+              var key = button.getAttribute("data-key");
+              var input = card.querySelector(".input-" + key);
+              if (!input) return;
+              setManual(card, key, false);
+              setSuppressed(card, key, true);
+              input.value = "";
+
+              ["v", "i", "r", "p"].forEach(function (otherKey) {
+                if (otherKey === key) return;
+                if (isManual(card, otherKey)) return;
+                var otherInput = card.querySelector(".input-" + otherKey);
+                if (!otherInput) return;
+                setManual(card, otherKey, false);
+                otherInput.value = "";
+              });
+
+              calculateCard(card);
+              card._lastFocusedKey = key;
+              input.focus();
+            });
+          });
+
+          wireRemoveCardButton(card);
+          cardsContainer.insertBefore(card, addCardShell);
+          cardsContainer.appendChild(addCardShell);
+          syncCardHeaderLayout();
+          calculateCard(card);
+        }
+
+        function readComponentValueFromRow(row, component) {
+          var input = row.querySelector(".input-value");
+          var unitSelect = row.querySelector(".unit-value");
+          if (!input || !unitSelect) return null;
+          var rawValue = toNullableNonNegativeNumber(input.value);
+          if (rawValue == null) return null;
+          return rawValue * getUnitFactor(component.unitKey, unitSelect.value);
+        }
+
+        /**
+         * Resistors and inductors add in series; capacitors add in parallel.
+         * Whichever topology is not the additive one combines as reciprocals,
+         * so the component plus the topology fixes the rule.
+         */
+        function combinationRuleFor(component, isSeries) {
+          var seriesIsSum = component.seriesRule === "sum";
+          return (isSeries ? seriesIsSum : !seriesIsSum) ? "sum" : "reciprocal";
+        }
+
+        function combineNetwork(values, rule) {
+          if (rule === "sum") {
+            return values.reduce(function (acc, value) {
+              return acc + value;
+            }, 0);
+          }
+
+          // One zero-valued leg dominates a reciprocal network entirely.
+          if (
+            values.some(function (value) {
+              return value === 0;
+            })
+          ) {
+            return 0;
+          }
+
+          var inverseSum = values.reduce(function (acc, value) {
+            return acc + 1 / value;
+          }, 0);
+
+          if (!Number.isFinite(inverseSum) || inverseSum === 0) return null;
+          return 1 / inverseSum;
+        }
+
+        function updateEquivalentOutput(card, component, baseValue) {
+          var outputUnit = card.querySelector(".unit-value-out").value;
+          var outputFactor = getUnitFactor(component.unitKey, outputUnit);
+          var output = card.querySelector(".output-eq");
+          output.textContent =
+            baseValue == null ? "—" : formatNumber(baseValue / outputFactor);
+        }
+
+        function calculateNetworkCard(card, component, isSeries) {
+          var values = Array.from(card.querySelectorAll(".component-row"))
+            .map(function (row) {
+              return readComponentValueFromRow(row, component);
+            })
+            .filter(function (value) {
+              return value != null;
+            });
+          var status = card.querySelector(".status");
+          status.classList.remove("error");
+
+          var quantity = component.quantity.toLowerCase();
+
+          if (values.length === 0) {
+            updateEquivalentOutput(card, component, null);
+            status.textContent =
+              "Enter at least one " + component.name.toLowerCase() + " value.";
+            return;
+          }
+
+          var equivalent = combineNetwork(
+            values,
+            combinationRuleFor(component, isSeries),
+          );
+
+          if (equivalent == null) {
+            updateEquivalentOutput(card, component, null);
+            status.classList.add("error");
+            status.textContent = "Unable to calculate equivalent " + quantity + ".";
+            return;
+          }
+
+          updateEquivalentOutput(card, component, equivalent);
+          status.textContent =
+            "Equivalent " +
+            quantity +
+            " calculated for " +
+            (isSeries ? "series" : "parallel") +
+            " network.";
+        }
+
+        function unitOptionsHtml(component) {
+          return component.units
+            .map(function (unit) {
+              return (
+                '<option value="' +
+                unit +
+                '"' +
+                (unit === component.defaultUnit ? " selected" : "") +
+                ">" +
+                unit +
+                "</option>"
+              );
+            })
+            .join("");
+        }
+
+        function buildNetworkCard(componentKey, type) {
+          var component = NETWORK_COMPONENTS[componentKey];
+          if (!component) return;
+
+          cardCount += 1;
+          var isSeries = type === "series";
+          var unitOptions = unitOptionsHtml(component);
+          var card = document.createElement("section");
+          card.className = "card calculator-card";
+          // The schematic CSS keys off these, so a wire only needs to know
+          // which topology it is drawn for.
+          card.setAttribute("data-component", componentKey);
+          card.setAttribute("data-topology", isSeries ? "series" : "parallel");
+          card.innerHTML =
+            '<div class="card-header"><p class="calculator-label">' +
+            (isSeries ? "Series" : "Parallel") +
+            " " +
+            component.name +
+            " Calculator " +
+            cardCount +
+            '</p><button type="button" class="action-btn remove-card-btn" aria-label="Remove this calculator">Remove calculator</button></div>' +
+            '<section class="card-section">' +
+            "<h2>Inputs</h2>" +
+            '<div class="grid">' +
+            '<label class="field">Preferred Values<select class="unit-select input-preferred-values" aria-label="' +
+            component.name +
+            ' preferred values"><option value="any" selected>Any (No Snap)</option><option value="e6">E6 Only</option><option value="e12">E12 Only</option><option value="e24">E24 Only</option></select></label>' +
+            '<div class="component-rows" aria-label="' +
+            component.name +
+            ' inputs"></div>' +
+            '<div class="component-row-actions">' +
+            '<button type="button" class="action-btn component-row-btn add-component-row-btn">+ Add ' +
+            component.name.toLowerCase() +
+            "</button>" +
+            '<button type="button" class="action-btn component-row-btn remove-component-row-btn">- Remove ' +
+            component.name.toLowerCase() +
+            "</button>" +
+            "</div>" +
+            "</div>" +
+            "</section>" +
+            '<section class="card-section">' +
+            "<h2>Outputs</h2>" +
+            '<div class="field">' +
+            "<label>Equivalent " +
+            component.quantity.toLowerCase() +
+            "</label>" +
+            '<div class="input-row"><span class="output-value output-eq">—</span><select class="unit-select unit-value-out" aria-label="Equivalent ' +
+            component.quantity.toLowerCase() +
+            ' output unit">' +
+            unitOptions +
+            "</select></div>" +
+            "</div>" +
+            '<div class="status" aria-live="polite">Enter at least one ' +
+            component.name.toLowerCase() +
+            " value.</div>" +
+            "</section>";
+
+          var recalculate = function () {
+            calculateNetworkCard(card, component, isSeries);
+          };
+          var scheduleRecalculate = createDebounced(recalculate, 220);
+
+          var componentRowsContainer = card.querySelector(".component-rows");
+          var addComponentRowButton = card.querySelector(".add-component-row-btn");
+          var removeComponentRowButton = card.querySelector(
+            ".remove-component-row-btn",
+          );
+
+          // Every row draws the whole set of wires and lets the topology CSS
+          // hide the ones that do not apply, so adding or removing a row never
+          // has to work out which end of the circuit it landed on.
+          function buildComponentRow() {
+            var row = document.createElement("div");
+            row.className = "component-row";
+            row.innerHTML =
+              '<div class="component-diagram" aria-hidden="true">' +
+              '<span class="wire wire-vertical wire-spine"></span>' +
+              '<span class="wire wire-vertical wire-rail-left"></span>' +
+              '<span class="wire wire-vertical wire-rail-right"></span>' +
+              '<span class="wire wire-horizontal wire-rung"></span>' +
+              '<span class="wire wire-terminal wire-terminal-top"></span>' +
+              '<span class="wire wire-terminal wire-terminal-bottom"></span>' +
+              '<span class="wire wire-terminal wire-terminal-left"></span>' +
+              '<span class="wire wire-terminal wire-terminal-right"></span>' +
+              '<svg class="component-symbol" viewBox="0 0 48 24" focusable="false">' +
+              '<path d="' +
+              component.symbol +
+              '" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />' +
+              "</svg>" +
+              "</div>" +
+              '<label class="component-fields">' +
+              '<span class="component-label">' +
+              component.rowPrefix +
+              "1</span>" +
+              '<input class="input-value" type="number" min="0" step="any" placeholder="' +
+              component.placeholder +
+              '" />' +
+              '<select class="unit-select unit-value" aria-label="' +
+              component.rowPrefix +
+              '1 unit">' +
+              unitOptions +
+              "</select>" +
+              "</label>";
+            return row;
+          }
+
+          function updateComponentRowLabels() {
+            var rows = card.querySelectorAll(".component-row");
+            rows.forEach(function (row, index) {
+              var label = row.querySelector(".component-label");
+              var unit = row.querySelector(".unit-value");
+              var name = component.rowPrefix + (index + 1);
+              if (label) {
+                label.textContent = name;
+              }
+              if (unit) {
+                unit.setAttribute("aria-label", name + " unit");
+              }
+            });
+
+            removeComponentRowButton.disabled = rows.length <= 1;
+          }
+
+          function addComponentRow() {
+            componentRowsContainer.appendChild(buildComponentRow());
+            updateComponentRowLabels();
+          }
+
+          function removeComponentRow() {
+            var rows = card.querySelectorAll(".component-row");
+            if (rows.length <= 1) return;
+            componentRowsContainer.removeChild(rows[rows.length - 1]);
+            updateComponentRowLabels();
+          }
+
+          function snapComponentInput(input) {
+            if (!input) return;
+            var row = input.closest(".component-row");
+            if (!row) return;
+            var unitSelect = row.querySelector(".unit-value");
+            var preferredSelect = card.querySelector(".input-preferred-values");
+            if (!unitSelect || !preferredSelect) return;
+            var rawValue = toNullableNonNegativeNumber(input.value);
+            if (rawValue == null) {
+              input.dataset.lastSeriesBase = "";
+              return;
+            }
+            var unitFactor = getUnitFactor(component.unitKey, unitSelect.value);
+            var baseValue = rawValue * unitFactor;
+            var previousBase = toNullableNonNegativeNumber(
+              input.dataset.lastSeriesBase,
+            );
+            var mode = "nearest";
+            if (previousBase != null) {
+              if (baseValue > previousBase) {
+                mode = "up";
+              } else if (baseValue < previousBase) {
+                mode = "down";
+              }
+            }
+
+            var snappedBase = snapToSeries(baseValue, preferredSelect.value, mode);
+            input.value = formatNumber(snappedBase / unitFactor);
+            input.dataset.lastSeriesBase = formatNumber(snappedBase);
+          }
+
+          function snapAllComponentInputs() {
+            var componentInputs = card.querySelectorAll(
+              ".component-row .input-value",
+            );
+            componentInputs.forEach(function (input) {
+              snapComponentInput(input);
+            });
+          }
+
+          var preferredValuesSelect = card.querySelector(".input-preferred-values");
+          if (preferredValuesSelect) {
+            preferredValuesSelect.addEventListener("change", function () {
+              snapAllComponentInputs();
+              recalculate();
+            });
+          }
+
+          addComponentRowButton.addEventListener("click", function () {
+            addComponentRow();
+            recalculate();
+          });
+
+          removeComponentRowButton.addEventListener("click", function () {
+            removeComponentRow();
+            recalculate();
+          });
+
+          card.addEventListener("input", function (event) {
+            var target = event.target;
+            if (target && target.matches(".component-row .input-value")) {
+              scheduleRecalculate();
+              return;
+            }
+
+            if (target && target.matches(".unit-value-out")) {
+              scheduleRecalculate();
+            }
+          });
+
+          card.addEventListener("change", function (event) {
+            var target = event.target;
+            if (target && target.matches(".component-row .input-value")) {
+              snapComponentInput(target);
+              recalculate();
+              return;
+            }
+
+            if (target && target.matches(".component-row .unit-value")) {
+              var rowInput = target
+                .closest(".component-row")
+                .querySelector(".input-value");
+              snapComponentInput(rowInput);
+              recalculate();
+              return;
+            }
+
+            if (target && target.matches(".input-preferred-values, .unit-value-out")) {
+              recalculate();
+            }
+          });
+
+          addComponentRow();
+          addComponentRow();
+          addComponentRow();
+          updateComponentRowLabels();
+
+          wireRemoveCardButton(card);
+          cardsContainer.insertBefore(card, addCardShell);
+          cardsContainer.appendChild(addCardShell);
+          syncCardHeaderLayout();
+          recalculate();
+        }
+
+        addOhmCardButton.addEventListener("click", function () {
+          buildOhmCard();
+        });
+
+        resetAllCardsButton.addEventListener("click", function () {
+          var cards = cardsContainer.querySelectorAll(".calculator-card");
+          cards.forEach(function (card) {
+            cardsContainer.removeChild(card);
+          });
+          syncCardHeaderLayout();
+        });
+
+        // One delegated handler, so a new component only needs a descriptor
+        // and a button rather than another listener.
+        addCardActions.addEventListener("click", function (event) {
+          var button = event.target.closest(".add-network-card-btn");
+          if (!button) return;
+          buildNetworkCard(
+            button.getAttribute("data-component"),
+            button.getAttribute("data-topology"),
+          );
+        });
+
+        applyThemeMode(getStoredThemeMode(), false);
+
+        var loc = window.location;
+        var isLocal =
+          loc.protocol === "file:" ||
+          loc.hostname === "localhost" ||
+          loc.hostname === "127.0.0.1" ||
+          loc.hostname === "::1";
+        if (isLocal) {
+          var hostedNote = document.getElementById("hosted-note");
+          if (hostedNote) {
+            hostedNote.hidden = true;
+          }
+        }
+
+      })();
+    </script>
+  </body>
+</html>

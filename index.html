@@ -6,18 +6,6 @@
     <meta name="theme-color" content="#f7f7f2" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#111713" media="(prefers-color-scheme: dark)" />
     <title>NomDeTom microsite</title>
-    <script>
-      // The installed app has its own menu. "#site" asks for this page anyway.
-      if (
-        location.hash !== "#site" &&
-        (navigator.standalone === true ||
-          matchMedia(
-            "(display-mode: standalone), (display-mode: minimal-ui), (display-mode: window-controls-overlay)",
-          ).matches)
-      ) {
-        location.replace("app.html");
-      }
-    </script>
     <style>
       :root {
         --page-bg: #f7f7f2;
@@ -153,10 +141,29 @@
         font-size: 0.82rem;
         text-align: center;
       }
+
+      .app-links {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.75rem 1.5rem;
+        padding: 0;
+        list-style: none;
+      }
+
+      .app-links a {
+        display: flex;
+        align-items: center;
+        gap: 0.6rem;
+      }
+
+      .app-links img {
+        width: 3rem;
+        height: 3rem;
+        border-radius: 0.7rem;
+      }
     </style>
     <link rel="stylesheet" href="directory-override.css" />
-    <link rel="manifest" href="manifest.webmanifest" />
-    <link rel="apple-touch-icon" href="app-icon-192.png" />
+    <link rel="icon" href="all/icon-192.png" />
   </head>
   <body>
     <main>
@@ -170,7 +177,6 @@
         >
           Theme: Auto
         </button>
-        <a class="action-btn" href="app.html">App and offline use</a>
       </div>
 
       <section>
@@ -184,53 +190,53 @@
           <div class="calc-group" data-app-group="Electronics">
             <h3>Electronics</h3>
             <ul>
-              <li><a href="battery-runtime-calculator.html">Battery Runtime Calculator</a></li>
-              <li><a href="buck-boost-duty-cycle-calculator.html">Buck and Boost Duty Cycle Calculator</a></li>
-              <li><a href="capacitor-calculator.html">Capacitor Discharge Calculator</a></li>
-              <li><a href="mlcc-derating-lookup.html">MLCC Derating Lookup</a></li>
-              <li><a href="ohms-law-calculator.html">Ohm's Law Calculator</a></li>
-              <li><a href="resistor-camera-reader.html" title="Reads colour bands with a phone camera or photo">Resistor Camera Reader</a></li>
-              <li><a href="resistor-code-identifier.html" title="Colour bands and SMD markings">Resistor Code Identifier</a></li>
-              <li><a href="solar-panel-sense-checker.html">Solar Panel Sense Checker</a></li>
-              <li><a href="voltage-divider-calculator.html">Voltage Divider Calculator</a></li>
-              <li><a href="wire-voltage-drop-calculator.html">Wire Voltage Drop Calculator</a></li>
+              <li><a href="electronics/battery-runtime-calculator.html">Battery Runtime Calculator</a></li>
+              <li><a href="electronics/buck-boost-duty-cycle-calculator.html">Buck and Boost Duty Cycle Calculator</a></li>
+              <li><a href="electronics/capacitor-calculator.html">Capacitor Discharge Calculator</a></li>
+              <li><a href="electronics/mlcc-derating-lookup.html">MLCC Derating Lookup</a></li>
+              <li><a href="electronics/ohms-law-calculator.html">Ohm's Law Calculator</a></li>
+              <li><a href="electronics/resistor-camera-reader.html" title="Reads colour bands with a phone camera or photo">Resistor Camera Reader</a></li>
+              <li><a href="electronics/resistor-code-identifier.html" title="Colour bands and SMD markings">Resistor Code Identifier</a></li>
+              <li><a href="electronics/solar-panel-sense-checker.html">Solar Panel Sense Checker</a></li>
+              <li><a href="electronics/voltage-divider-calculator.html">Voltage Divider Calculator</a></li>
+              <li><a href="electronics/wire-voltage-drop-calculator.html">Wire Voltage Drop Calculator</a></li>
             </ul>
           </div>
 
           <div class="calc-group" data-app-group="Data and conversion">
             <h3>Data and conversion</h3>
             <ul>
-              <li><a href="ascii-unicode-converter.html">ASCII and Unicode Converter</a></li>
-              <li><a href="computing-units.html">Computing Units</a></li>
-              <li><a href="datatype-converter.html">Datatype Byte Converter</a></li>
-              <li><a href="discord-timestamps.html">Discord Timestamp Generator</a></li>
-              <li><a href="emoji-version-explorer.html">Emoji Version Explorer</a></li>
-              <li><a href="integer-arithmetic-calculator.html">Integer Arithmetic Calculator</a></li>
-              <li><a href="protobuf-encoding-demonstrator.html">Protobuf Encoding Demonstrator</a></li>
-              <li><a href="unicode-explorer.html">Unicode Explorer</a></li>
-              <li><a href="unit-conversion.html">Unit Converter and Calculator</a></li>
+              <li><a href="data/ascii-unicode-converter.html">ASCII and Unicode Converter</a></li>
+              <li><a href="data/computing-units.html">Computing Units</a></li>
+              <li><a href="data/datatype-converter.html">Datatype Byte Converter</a></li>
+              <li><a href="data/discord-timestamps.html">Discord Timestamp Generator</a></li>
+              <li><a href="data/emoji-version-explorer.html">Emoji Version Explorer</a></li>
+              <li><a href="data/integer-arithmetic-calculator.html">Integer Arithmetic Calculator</a></li>
+              <li><a href="data/protobuf-encoding-demonstrator.html">Protobuf Encoding Demonstrator</a></li>
+              <li><a href="data/unicode-explorer.html">Unicode Explorer</a></li>
+              <li><a href="data/unit-conversion.html" data-needs="data/unit-conversion-formulas.js data/unit-conversion-custom-units.js">Unit Converter and Calculator</a></li>
             </ul>
           </div>
 
           <div class="calc-group" data-app-group="Radio and Meshtastic">
             <h3>RF</h3>
             <ul>
-              <li><a href="lora-airtime-calculator.html">LoRa Airtime Calculator</a></li>
-              <li><a href="lora-frame-structure-visualiser.html" title="Chirps, timing and audio">LoRa Frame Visualiser</a></li>
-              <li><a href="lora-iq-viewer.html" title="Waterfall, dechirp, carrier and timing">LoRa I/Q Viewer</a></li>
-              <li><a href="radio-modulation-comparison.html" title="Bit rate, link budget and airtime for LoRa, FLRC, GFSK, Bluetooth, Zigbee and Wi-Fi">Radio Modulation Comparison</a></li>
-              <li><a href="rf-power-meter-v3-reader.html" title="For the RF Power Meter V3, over Web Serial">USB RF Power Meter Reader</a></li>
+              <li><a href="radio/lora-airtime-calculator.html">LoRa Airtime Calculator</a></li>
+              <li><a href="radio/lora-frame-structure-visualiser.html" title="Chirps, timing and audio">LoRa Frame Visualiser</a></li>
+              <li><a href="radio/lora-iq-viewer.html" title="Waterfall, dechirp, carrier and timing">LoRa I/Q Viewer</a></li>
+              <li><a href="radio/radio-modulation-comparison.html" title="Bit rate, link budget and airtime for LoRa, FLRC, GFSK, Bluetooth, Zigbee and Wi-Fi">Radio Modulation Comparison</a></li>
+              <li><a href="radio/rf-power-meter-v3-reader.html" title="For the RF Power Meter V3, over Web Serial">USB RF Power Meter Reader</a></li>
             </ul>
           </div>
 
           <div class="calc-group" data-app-group="Radio and Meshtastic">
             <h3>Meshtastic</h3>
             <ul>
-              <li><a href="lora-frequency-slot-explorer.html" title="LoRa band space and slots">Frequency Slot Explorer</a></li>
-              <li><a href="meshtasticd-pinout-map.html" title="config.d YAML to Pi header">meshtasticd Pinout Map</a></li>
-              <li><a href="meshtastic-nodeid-tool.html">Node ID Tool</a></li>
-              <li><a href="mesh-pinout-explorer.html" title="Pins and functions of nRF52840 and nRF54L15 boards">Pinout Explorer</a></li>
-              <li><a href="meshtastic-url-tool.html">URL &amp; QR Tool</a></li>
+              <li><a href="radio/lora-frequency-slot-explorer.html" title="LoRa band space and slots">Frequency Slot Explorer</a></li>
+              <li><a href="radio/meshtasticd-pinout-map.html" title="config.d YAML to Pi header">meshtasticd Pinout Map</a></li>
+              <li><a href="radio/meshtastic-nodeid-tool.html">Node ID Tool</a></li>
+              <li><a href="radio/mesh-pinout-explorer.html" title="Pins and functions of nRF52840 and nRF54L15 boards">Pinout Explorer</a></li>
+              <li><a href="radio/meshtastic-url-tool.html">URL &amp; QR Tool</a></li>
             </ul>
           </div>
         </div>
@@ -240,9 +246,9 @@
         <h2>Other Tools</h2>
         <ul>
           <li>
-            <a href="ic-pinout-generator.html" data-app-group="Electronics">IC Pinout Generator</a>
+            <a href="electronics/ic-pinout-generator.html" data-app-group="Electronics">IC Pinout Generator</a>
           </li>
-          <li><a href="url-cleaner.html" data-app-group="Data and conversion" title="Strip tracking from Amazon, AliExpress, eBay and other links">URL Cleaner</a></li>
+          <li><a href="data/url-cleaner.html" data-app-group="Data and conversion" title="Strip tracking from Amazon, AliExpress, eBay and other links">URL Cleaner</a></li>
         </ul>
       </section>
 
@@ -250,10 +256,21 @@
         <h2>Reference Pages</h2>
         <ul>
           <li>
-            <a href="ic-pinout-ascii-reference.html"
+            <a href="electronics/ic-pinout-ascii-reference.html"
               >IC Pinout Python Tool</a
             >
           </li>
+        </ul>
+      </section>
+
+      <section>
+        <h2>Apps</h2>
+        <p>Install a set of tools on a phone or computer, and use it without a connection.</p>
+        <ul class="app-links">
+          <li><a href="all/"><img src="all/icon-192.png" alt="" />TinyTools (everything)</a></li>
+          <li><a href="data/"><img src="data/icon-192.png" alt="" />Data and conversion</a></li>
+          <li><a href="electronics/"><img src="electronics/icon-192.png" alt="" />Electronics</a></li>
+          <li><a href="radio/"><img src="radio/icon-192.png" alt="" />Radio and Meshtastic</a></li>
         </ul>
       </section>
 
@@ -271,38 +288,38 @@
     <!-- For the app's search. Copied from each page's footer by scripts/copy-keywords.mjs -->
     <script type="application/json" id="tool-keywords">
       {
-        "ascii-unicode-converter.html": "text encoding, character codes, code points, UTF-8, UTF-16, Base64, hex, binary, escape sequences, text to bytes, decode text",
-        "battery-runtime-calculator.html": "battery life, how long will a battery last, capacity, mAh, Wh, discharge curve, state of charge, constant current, constant power, load, duty cycle, Li-ion, LiFePO4, NiMH, LTO",
-        "buck-boost-duty-cycle-calculator.html": "switching regulator, DC-DC converter, step up, step down, SMPS, power supply design, inductor, ripple current, efficiency, losses, CCM",
-        "capacitor-calculator.html": "RC circuit, time constant, charge time, discharge time, stored energy, joules, farads, capacitance, supercapacitor, resistor",
-        "computing-units.html": "number bases, binary, decimal, hexadecimal, hex, octal, bytes, bits, storage size, KB, MB, GB, GiB, bandwidth, Mbps, download time, transfer time",
-        "datatype-converter.html": "data types, integer, float, double, IEEE 754, raw bytes, hex, endianness, byte order, programming, C, C++",
-        "discord-timestamps.html": "date, time, time zone, countdown, relative time, Unix time, epoch, chat message, event time",
-        "emoji-version-explorer.html": "emoji list, new emoji, smileys, symbols, Unicode version, release year, missing emoji",
-        "ic-pinout-ascii-reference.html": "Python script, command line, chip pinout, ASCII art, DIP, SOIC, QFN, ATtiny412, ATtiny816, documentation, guide",
-        "ic-pinout-generator.html": "chip pinout, pin diagram, ASCII art, integrated circuit, microcontroller, DIP, SOIC, QFP, QFN, package drawing, code comments",
-        "integer-arithmetic-calculator.html": "integer overflow, wraparound, bitwise, AND, OR, XOR, shift, signed, unsigned, int8, uint8, int32, programming, C, C++, undefined behaviour",
-        "lora-airtime-calculator.html": "time on air, radio, range, link budget, spreading factor, bandwidth, coding rate, packet size, duty cycle, Meshtastic presets, LongFast",
-        "lora-frame-structure-visualiser.html": "radio, chirp, preamble, sync word, header, payload, symbols, packet structure, modulation, spreading factor, SX1262, learn LoRa",
-        "lora-frequency-slot-explorer.html": "radio, channel, frequency, region, band plan, MHz, EU868, US915, channel number, channel name, Meshtastic settings",
-        "lora-iq-viewer.html": "radio, SDR, software defined radio, capture file, waterfall, spectrum, IQ file, dechirp, frequency offset, signal analysis",
-        "mesh-pinout-explorer.html": "board pinout, pin functions, GPIO, nRF52840, nRF54L15, microcontroller, dev board, XIAO, RAK, Heltec, T-Echo, Meshtastic hardware",
-        "meshtastic-nodeid-tool.html": "node number, node name, private key, public key, encryption, Curve25519, CRC32, identity, radio",
-        "meshtastic-url-tool.html": "QR code, channel link, share channel, contact link, decode, encode, scan, channel settings, encryption key, PSK, radio",
-        "meshtasticd-pinout-map.html": "Raspberry Pi, GPIO, 40-pin header, pinout, HAT, wiring, config file, YAML, Linux, Pico, Luckfox, SPI, I2C, radio, display",
-        "mlcc-derating-lookup.html": "ceramic capacitor, capacitance loss, DC bias, voltage rating, temperature, X7R, C0G, 0805, Samsung, Yageo, Murata, JLCPCB, LCSC, component choice",
-        "ohms-law-calculator.html": "voltage, current, resistance, power, volts, amps, ohms, watts, V = IR, series resistors, parallel resistors, capacitors, inductors, basic electronics",
-        "protobuf-encoding-demonstrator.html": "protocol buffers, serialization, varint, zigzag, wire format, bytes, message encoding, programming, Meshtastic packets",
-        "radio-modulation-comparison.html": "wireless range, data rate, speed, sensitivity, LoRa, FLRC, FSK, GFSK, Bluetooth, BLE, Zigbee, Wi-Fi, HaLow, chipset, SX1262, LR2021, Shannon limit",
-        "resistor-camera-reader.html": "resistor colour code, color code, scan, photo, camera, identify resistor, stripes, bands, resistance, ohms, component identification",
-        "resistor-code-identifier.html": "resistor colour code, color code, stripes, bands, SMD code, surface mount, EIA-96, E24, E96, tolerance, resistance, ohms, component identification",
-        "rf-power-meter-v3-reader.html": "radio, transmitter power, dBm, watts, measure, attenuator, AD8317, AD8318, serial port, Web Serial, data logging, test equipment",
-        "solar-panel-sense-checker.html": "photovoltaic, PV, watts, efficiency, panel size, fake rating, marketing claims, scam, product listing, solar power",
-        "unicode-explorer.html": "character lookup, code point, symbols, special characters, letters, hex code, glyph, find a symbol",
-        "unit-conversion.html": "convert units, metric, imperial, length, mass, weight, temperature, volume, area, speed, pressure, energy, force, power, angle, wavelength, radiation, formula",
-        "url-cleaner.html": "clean link, remove tracking, privacy, affiliate link, utm, long link, share link, Amazon, AliExpress, eBay, YouTube, Google",
-        "voltage-divider-calculator.html": "resistor divider, resistor ladder, tap voltage, reduce voltage, ADC input, level shifting, E12, E24, standard resistor values",
-        "wire-voltage-drop-calculator.html": "cable size, wire gauge, AWG, mm², cable loss, copper, aluminium, aluminum, resistance, current, long cable, 12 V wiring"
+        "data/ascii-unicode-converter.html": "text encoding, character codes, code points, UTF-8, UTF-16, Base64, hex, binary, escape sequences, text to bytes, decode text",
+        "data/computing-units.html": "number bases, binary, decimal, hexadecimal, hex, octal, bytes, bits, storage size, KB, MB, GB, GiB, bandwidth, Mbps, download time, transfer time",
+        "data/datatype-converter.html": "data types, integer, float, double, IEEE 754, raw bytes, hex, endianness, byte order, programming, C, C++",
+        "data/discord-timestamps.html": "date, time, time zone, countdown, relative time, Unix time, epoch, chat message, event time",
+        "data/emoji-version-explorer.html": "emoji list, new emoji, smileys, symbols, Unicode version, release year, missing emoji",
+        "data/integer-arithmetic-calculator.html": "integer overflow, wraparound, bitwise, AND, OR, XOR, shift, signed, unsigned, int8, uint8, int32, programming, C, C++, undefined behaviour",
+        "data/protobuf-encoding-demonstrator.html": "protocol buffers, serialization, varint, zigzag, wire format, bytes, message encoding, programming, Meshtastic packets",
+        "data/unicode-explorer.html": "character lookup, code point, symbols, special characters, letters, hex code, glyph, find a symbol",
+        "data/unit-conversion.html": "convert units, metric, imperial, length, mass, weight, temperature, volume, area, speed, pressure, energy, force, power, angle, wavelength, radiation, formula",
+        "data/url-cleaner.html": "clean link, remove tracking, privacy, affiliate link, utm, long link, share link, Amazon, AliExpress, eBay, YouTube, Google",
+        "electronics/battery-runtime-calculator.html": "battery life, how long will a battery last, capacity, mAh, Wh, discharge curve, state of charge, constant current, constant power, load, duty cycle, Li-ion, LiFePO4, NiMH, LTO",
+        "electronics/buck-boost-duty-cycle-calculator.html": "switching regulator, DC-DC converter, step up, step down, SMPS, power supply design, inductor, ripple current, efficiency, losses, CCM",
+        "electronics/capacitor-calculator.html": "RC circuit, time constant, charge time, discharge time, stored energy, joules, farads, capacitance, supercapacitor, resistor",
+        "electronics/ic-pinout-ascii-reference.html": "Python script, command line, chip pinout, ASCII art, DIP, SOIC, QFN, ATtiny412, ATtiny816, documentation, guide",
+        "electronics/ic-pinout-generator.html": "chip pinout, pin diagram, ASCII art, integrated circuit, microcontroller, DIP, SOIC, QFP, QFN, package drawing, code comments",
+        "electronics/mlcc-derating-lookup.html": "ceramic capacitor, capacitance loss, DC bias, voltage rating, temperature, X7R, C0G, 0805, Samsung, Yageo, Murata, JLCPCB, LCSC, component choice",
+        "electronics/ohms-law-calculator.html": "voltage, current, resistance, power, volts, amps, ohms, watts, V = IR, series resistors, parallel resistors, capacitors, inductors, basic electronics",
+        "electronics/resistor-camera-reader.html": "resistor colour code, color code, scan, photo, camera, identify resistor, stripes, bands, resistance, ohms, component identification",
+        "electronics/resistor-code-identifier.html": "resistor colour code, color code, stripes, bands, SMD code, surface mount, EIA-96, E24, E96, tolerance, resistance, ohms, component identification",
+        "electronics/solar-panel-sense-checker.html": "photovoltaic, PV, watts, efficiency, panel size, fake rating, marketing claims, scam, product listing, solar power",
+        "electronics/voltage-divider-calculator.html": "resistor divider, resistor ladder, tap voltage, reduce voltage, ADC input, level shifting, E12, E24, standard resistor values",
+        "electronics/wire-voltage-drop-calculator.html": "cable size, wire gauge, AWG, mm², cable loss, copper, aluminium, aluminum, resistance, current, long cable, 12 V wiring",
+        "radio/lora-airtime-calculator.html": "time on air, radio, range, link budget, spreading factor, bandwidth, coding rate, packet size, duty cycle, Meshtastic presets, LongFast",
+        "radio/lora-frame-structure-visualiser.html": "radio, chirp, preamble, sync word, header, payload, symbols, packet structure, modulation, spreading factor, SX1262, learn LoRa",
+        "radio/lora-frequency-slot-explorer.html": "radio, channel, frequency, region, band plan, MHz, EU868, US915, channel number, channel name, Meshtastic settings",
+        "radio/lora-iq-viewer.html": "radio, SDR, software defined radio, capture file, waterfall, spectrum, IQ file, dechirp, frequency offset, signal analysis",
+        "radio/mesh-pinout-explorer.html": "board pinout, pin functions, GPIO, nRF52840, nRF54L15, microcontroller, dev board, XIAO, RAK, Heltec, T-Echo, Meshtastic hardware",
+        "radio/meshtastic-nodeid-tool.html": "node number, node name, private key, public key, encryption, Curve25519, CRC32, identity, radio",
+        "radio/meshtastic-url-tool.html": "QR code, channel link, share channel, contact link, decode, encode, scan, channel settings, encryption key, PSK, radio",
+        "radio/meshtasticd-pinout-map.html": "Raspberry Pi, GPIO, 40-pin header, pinout, HAT, wiring, config file, YAML, Linux, Pico, Luckfox, SPI, I2C, radio, display",
+        "radio/radio-modulation-comparison.html": "wireless range, data rate, speed, sensitivity, LoRa, FLRC, FSK, GFSK, Bluetooth, BLE, Zigbee, Wi-Fi, HaLow, chipset, SX1262, LR2021, Shannon limit",
+        "radio/rf-power-meter-v3-reader.html": "radio, transmitter power, dBm, watts, measure, attenuator, AD8317, AD8318, serial port, Web Serial, data logging, test equipment"
       }
     </script>
 

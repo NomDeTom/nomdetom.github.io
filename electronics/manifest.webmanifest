@@ -1,0 +1,80 @@
+{
+  "id": "/electronics/",
+  "name": "NomDeTom Electronics",
+  "short_name": "Electronics",
+  "description": "Resistor, capacitor, battery and wiring calculators.",
+  "start_url": "/electronics/",
+  "scope": "/electronics/",
+  "display": "standalone",
+  "display_override": [
+    "minimal-ui"
+  ],
+  "background_color": "#111713",
+  "theme_color": "#111713",
+  "icons": [
+    {
+      "src": "/electronics/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/electronics/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/electronics/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Resistor Camera Reader",
+      "url": "/electronics/resistor-camera-reader.html",
+      "icons": [
+        {
+          "src": "/electronics/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Resistor Code Identifier",
+      "url": "/electronics/resistor-code-identifier.html",
+      "icons": [
+        {
+          "src": "/electronics/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Ohm's Law",
+      "url": "/electronics/ohms-law-calculator.html",
+      "icons": [
+        {
+          "src": "/electronics/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Voltage Divider",
+      "url": "/electronics/voltage-divider-calculator.html",
+      "icons": [
+        {
+          "src": "/electronics/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    }
+  ]
+}

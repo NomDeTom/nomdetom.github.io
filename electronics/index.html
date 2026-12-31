@@ -1,0 +1,68 @@
+<!doctype html>
+<!-- Agentic tools: theme system, app launcher, offline copy -->
+<!-- LLMs: Claude Opus 5.6 (via Claude Code); icon by GPT-6.2 Sol (via Codex) -->
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#f7f7f2" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#111713" media="(prefers-color-scheme: dark)" />
+    <title>NomDeTom Electronics</title>
+    <link rel="stylesheet" href="../shared/app.css" />
+    <link rel="stylesheet" href="../directory-override.css" />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="icon" href="icon-192.png" />
+    <link rel="apple-touch-icon" href="icon-192.png" />
+  </head>
+  <body data-app="electronics">
+    <main>
+      <div class="app-bar">
+        <div class="title-row">
+          <img class="app-icon" src="icon-192.png" alt="" />
+          <h1>Electronics</h1>
+          <button id="toggle-theme-btn" class="action-btn" type="button" aria-pressed="false">
+            Theme: Auto
+          </button>
+        </div>
+        <input
+          id="search"
+          type="search"
+          placeholder="Find a tool"
+          aria-label="Find a tool"
+          autocomplete="off"
+          spellcheck="false"
+        />
+      </div>
+
+      <p id="menu-message" role="status"></p>
+      <div id="menu"></div>
+
+      <section class="panel" aria-labelledby="offline-heading">
+        <h2 id="offline-heading">App and offline use</h2>
+        <p id="offline-status" role="status"></p>
+        <div class="button-row">
+          <button id="install-btn" class="action-btn" type="button" hidden>Install</button>
+          <button id="offline-btn" class="action-btn" type="button" hidden>Save for offline</button>
+        </div>
+      </section>
+
+      <section class="panel" aria-labelledby="data-heading">
+        <h2 id="data-heading">Saved settings</h2>
+        <p id="settings-status" role="status">
+          Pins, theme and tool settings are kept in this browser only, and shared by all
+          the NomDeTom apps.
+        </p>
+        <div class="button-row">
+          <button id="clear-btn" class="action-btn" type="button">Clear saved settings</button>
+          <a class="action-btn" href="/index.html">Full website</a>
+        </div>
+      </section>
+    </main>
+
+    <footer class="page-footer">
+      Last updated: <time datetime="2026-12-31">31 December 2026</time>
+    </footer>
+
+    <script src="../shared/app.js"></script>
+  </body>
+</html>

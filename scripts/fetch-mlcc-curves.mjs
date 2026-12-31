@@ -21,7 +21,7 @@ import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-const PAGE = join(ROOT, "mlcc-derating-lookup.html");
+const PAGE = join(ROOT, "electronics/mlcc-derating-lookup.html");
 const START = "/* MLCC-DATA-START */";
 const END = "/* MLCC-DATA-END */";
 

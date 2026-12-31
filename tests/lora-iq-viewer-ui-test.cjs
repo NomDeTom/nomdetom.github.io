@@ -48,7 +48,7 @@ const meta = JSON.parse(metaText);
 const expectedCentre = (meta.captures && meta.captures[0] && meta.captures[0]['core:frequency']) ||
   (meta.global && meta.global['core:frequency']) || 0;
 const dataB64 = fs.readFileSync(dataPath).toString('base64');
-const htmlPath = path.join(__dirname, '..', 'lora-iq-viewer.html');
+const htmlPath = path.join(__dirname, '..', 'radio', 'lora-iq-viewer.html');
 
 function statusHas(page, text) {
   return page.waitForFunction(t => document.querySelector('#status').textContent.includes(t), text, { timeout: 30000 });

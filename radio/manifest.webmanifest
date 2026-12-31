@@ -1,0 +1,80 @@
+{
+  "id": "/radio/",
+  "name": "NomDeTom Radio and Meshtastic",
+  "short_name": "Radio",
+  "description": "LoRa, RF and Meshtastic tools.",
+  "start_url": "/radio/",
+  "scope": "/radio/",
+  "display": "standalone",
+  "display_override": [
+    "minimal-ui"
+  ],
+  "background_color": "#111713",
+  "theme_color": "#111713",
+  "icons": [
+    {
+      "src": "/radio/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/radio/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/radio/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "LoRa Airtime",
+      "url": "/radio/lora-airtime-calculator.html",
+      "icons": [
+        {
+          "src": "/radio/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Frequency Slots",
+      "url": "/radio/lora-frequency-slot-explorer.html",
+      "icons": [
+        {
+          "src": "/radio/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "URL and QR Tool",
+      "url": "/radio/meshtastic-url-tool.html",
+      "icons": [
+        {
+          "src": "/radio/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Node ID Tool",
+      "url": "/radio/meshtastic-nodeid-tool.html",
+      "icons": [
+        {
+          "src": "/radio/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    }
+  ]
+}
