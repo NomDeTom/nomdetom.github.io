@@ -158,6 +158,11 @@
         height: 100%;
       }
 
+      /* One finger still scrolls the page past the live picture */
+      .stage.live canvas {
+        touch-action: pan-x pan-y;
+      }
+
       .stage.can-drag canvas {
         cursor: grab;
         touch-action: none;
@@ -236,6 +241,11 @@
         outline-offset: 2px;
       }
 
+      /* Room for the longest message, so nothing below moves as readings change */
+      .result-area {
+        min-height: 7.5rem;
+      }
+
       .result-primary {
         margin: 0;
         font-size: 1.6rem;
@@ -300,6 +310,23 @@
         gap: 0.5rem;
       }
 
+      .slider select {
+        flex: 1;
+        min-width: 0;
+        padding: 0.75rem 0.85rem;
+        border: 1px solid var(--border);
+        border-radius: 0;
+        background: var(--field-bg);
+        color: var(--text);
+        font: inherit;
+      }
+
+      .slider select:focus {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+        border-color: var(--accent);
+      }
+
       .slider input {
         flex: 1;
         min-width: 0;
@@ -321,12 +348,20 @@
           border-width: 1px;
         }
 
+        .result-area {
+          min-height: 10.5rem;
+        }
+
+        .result-primary {
+          font-size: 1.35rem;
+        }
+
         .chip-group .group-label {
           width: 100%;
         }
 
         .slider .group-label {
-          min-width: 4rem;
+          min-width: 7rem;
         }
       }
     </style>
@@ -420,15 +455,17 @@
           ></div>
         </div>
 
-        <div aria-live="polite">
-          <p id="value" class="result-primary"></p>
-          <p id="detail" class="result-detail"></p>
+        <div class="result-area">
+          <div aria-live="polite">
+            <p id="value" class="result-primary"></p>
+            <p id="detail" class="result-detail"></p>
+          </div>
+          <p id="open-row" class="result-detail" hidden>
+            <a id="open-link" href="resistor-code-identifier.html"
+              >Open in the Resistor Code Identifier</a
+            >
+          </p>
         </div>
-        <p id="open-row" class="result-detail" hidden>
-          <a id="open-link" href="resistor-code-identifier.html"
-            >Open in the Resistor Code Identifier</a
-          >
-        </p>
 
         <div class="settings">
           <div
@@ -449,9 +486,17 @@
           >
             <span id="body-type-label" class="group-label">Resistor colour</span>
           </div>
+          <label id="camera-row" class="slider" hidden
+            ><span class="group-label">Camera</span>
+            <select id="camera-select"></select>
+          </label>
+          <label id="lens-zoom-row" class="slider" hidden
+            ><span class="group-label">Camera zoom</span>
+            <input id="lens-zoom" type="range" />
+          </label>
           <label class="slider"
-            ><span class="group-label">Zoom</span>
-            <input id="zoom" type="range" min="0" max="100" value="0" />
+            ><span class="group-label">Picture zoom</span>
+            <input id="zoom" type="range" min="0" max="100" step="any" value="0" />
           </label>
           <label class="slider"
             ><span class="group-label">Rotate</span>
@@ -484,7 +529,9 @@
         <div id="tips" hidden>
           <p class="result-detail">
             Fill the stripe with the resistor's body. If the picture blurs, move
-            back and use Zoom.
+            back and zoom in, or try another camera. Camera zoom keeps more
+            detail than Picture zoom, where the phone offers it. Pinching the
+            picture uses Camera zoom first.
           </p>
           <p class="result-detail">
             Use even daylight. If colours look wrong, press Set white and tap
@@ -1003,6 +1050,7 @@
         var CENTRE = { x: WIDTH / 2, y: STRIPE.y + STRIPE.height / 2 };
         var HISTORY = 8; // live frames compared
         var AGREE = 5; // how many must match before a value is shown
+        var PATIENCE = 12; // bad frames to sit through before dropping a value
 
         var video = document.createElement("video");
         video.muted = true;
@@ -1017,6 +1065,7 @@
         var pickingWhite = false;
         var settings = { end: "auto", body: "auto" };
         var history = [];
+        var held = null; // last agreed live reading, and bad frames since
         var found = null;
         var reading = null;
         var editing = -1; // band whose colour is being changed
@@ -1034,10 +1083,14 @@
         }
 
         // ==================== DRAWING ====================
+        var MOST_ZOOM = 12;
+        function pictureZoom() {
+          return Math.pow(MOST_ZOOM, Number(byId("zoom").value) / 100);
+        }
         function viewScale() {
           var size = sourceSize();
           var fit = Math.max(WIDTH / size.width, (2 * CENTRE.y) / size.height);
-          return fit * Math.pow(12, Number(byId("zoom").value) / 100);
+          return fit * pictureZoom();
         }
         function viewAngle() {
           return (Number(byId("rotate").value) * Math.PI) / 180;
@@ -1127,27 +1180,46 @@
           decodeFound();
         }
 
-        // Live readings only count once most of the recent frames agree.
-        function settled() {
-          if (isStill()) return true;
-          var key = reading && reading.key;
-          return Boolean(key) && history.filter(function (h) {
-            return h === key;
-          }).length >= AGREE;
+        function forgetReadings() {
+          history = [];
+          held = null;
         }
 
-        function tick() {
-          if (mode !== "camera" || frozen) return;
+        // Live readings only count once most of the recent frames agree.
+        function settled() {
+          return isStill() || Boolean(held);
+        }
+        function compareFrames() {
+          var key = reading && reading.key;
+          history.push(key);
+          if (history.length > HISTORY) history.shift();
+          var matches = history.filter(function (h) { return key && h === key; });
+          if (matches.length >= AGREE) {
+            held = { found: found, reading: reading, misses: 0 };
+          } else if (held && ++held.misses > PATIENCE) {
+            held = null;
+          }
+          // Between agreed readings show nothing, rather than every flicker.
+          found = held && held.found;
+          reading = held && held.reading;
+        }
+
+        // Each start gets a number, so an older loop stops when a new one begins.
+        var loop = 0;
+        function startReading() {
+          tick(++loop);
+        }
+        function tick(id) {
+          if (id !== loop || mode !== "camera" || frozen) return;
           if (video.readyState >= 2 && video.videoWidth) {
             if (!focus.x) {
               focus = { x: video.videoWidth / 2, y: video.videoHeight / 2 };
             }
             scan();
-            history.push(reading && reading.key);
-            if (history.length > HISTORY) history.shift();
+            compareFrames();
             show();
           }
-          setTimeout(function () { requestAnimationFrame(tick); }, 90);
+          setTimeout(function () { requestAnimationFrame(function () { tick(id); }); }, 90);
         }
 
         // ==================== RESULTS ====================
@@ -1222,6 +1294,9 @@
           var link = false;
           if (mode === "idle") {
             // Nothing to report yet
+          } else if (!settled()) {
+            value = "Looking…";
+            detail = "Fill the stripe with the resistor's body and hold steady.";
           } else if (!reading) {
             detail = count
               ? count + (count === 1 ? " band" : " bands") + " found, but a resistor has 3 to 6."
@@ -1231,8 +1306,6 @@
               "That doesn't look like a tan or blue resistor. Fill the stripe with its body, or set Resistor colour to Other.";
           } else if (reading.impossible) {
             detail = "These colours don't make a valid code from the chosen end.";
-          } else if (!settled()) {
-            value = "Hold steady…";
           } else {
             value = describe(reading.value);
             link = true;
@@ -1267,6 +1340,7 @@
         function show() {
           byId("stage-message").hidden = mode !== "idle";
           byId("stage").classList.toggle("can-drag", mode !== "idle" && isStill());
+          byId("stage").classList.toggle("live", mode === "camera" && !frozen);
           byId("stage").classList.toggle("pick-white", pickingWhite);
           byId("freeze-btn").disabled = mode !== "camera";
           setText("freeze-btn", frozen ? "Resume" : "Freeze");
@@ -1291,7 +1365,7 @@
         // Redraw a still picture after it is moved. Edits belong to the old view.
         function rescan() {
           editing = -1;
-          history = [];
+          forgetReadings();
           if (mode !== "idle" && isStill()) scan();
           if (mode !== "idle") show();
         }
@@ -1302,7 +1376,70 @@
           if (stream) stream.getTracks().forEach(function (t) { t.stop(); });
           stream = null;
           video.srcObject = null;
+          byId("camera-row").hidden = true;
+          byId("lens-zoom-row").hidden = true;
         }
+
+        function cameraTrack() {
+          return stream && stream.getVideoTracks()[0];
+        }
+
+        // Camera names are only given out once access has been allowed.
+        async function listCameras() {
+          var current = stream;
+          var devices = [];
+          try {
+            devices = await navigator.mediaDevices.enumerateDevices();
+          } catch (error) {
+            return; // carry on with the camera already open
+          }
+          if (!stream || stream !== current) return;
+          var cameras = devices.filter(function (d) { return d.kind === "videoinput"; });
+          var select = byId("camera-select");
+          select.replaceChildren.apply(select, cameras.map(function (camera, i) {
+            return new Option(camera.label || "Camera " + (i + 1), camera.deviceId);
+          }));
+          select.value = cameraTrack().getSettings().deviceId;
+          byId("camera-row").hidden = cameras.length < 2;
+        }
+
+        // Not every browser and camera offers this.
+        function offerLensZoom() {
+          var track = cameraTrack();
+          var range = track.getCapabilities && track.getCapabilities().zoom;
+          if (!range || !(range.max > range.min)) return;
+          var slider = byId("lens-zoom");
+          slider.min = range.min;
+          slider.max = range.max;
+          slider.step = range.step || "any";
+          slider.value = track.getSettings().zoom || range.min;
+          byId("lens-zoom-row").hidden = false;
+        }
+
+        // Send one zoom change at a time, ending on the slider's last position.
+        var lensZoomBusy = false;
+        async function applyLensZoom() {
+          if (lensZoomBusy) return;
+          lensZoomBusy = true;
+          var sent = null;
+          while (cameraTrack() && sent !== byId("lens-zoom").value) {
+            sent = byId("lens-zoom").value;
+            try {
+              await cameraTrack().applyConstraints({ advanced: [{ zoom: Number(sent) }] });
+            } catch (error) {
+              break; // the camera refused: leave it where it is
+            }
+          }
+          lensZoomBusy = false;
+        }
+        byId("lens-zoom").addEventListener("input", function () {
+          if (frozen) resume();
+          forgetReadings();
+          applyLensZoom();
+        });
+        byId("camera-select").addEventListener("change", function () {
+          startCamera(this.value);
+        });
 
         function reset(nextMode) {
           mode = nextMode;
@@ -1312,14 +1449,14 @@
           editing = -1;
           found = null;
           reading = null;
-          history = [];
+          forgetReadings();
           focus = { x: 0, y: 0 };
           byId("zoom").value = 0;
           byId("rotate").value = 0;
           viewContext.clearRect(0, 0, WIDTH, HEIGHT);
         }
 
-        async function startCamera() {
+        async function startCamera(deviceId) {
           if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
             showProblem("This browser can't open the camera here. Choose a photo instead.");
             return;
@@ -1329,11 +1466,16 @@
           try {
             var opened = await navigator.mediaDevices.getUserMedia({
               audio: false,
-              video: {
-                facingMode: { ideal: "environment" },
-                width: { ideal: 1920 },
-                height: { ideal: 1080 },
-              },
+              video: Object.assign(
+                {
+                  width: { ideal: 1920 },
+                  height: { ideal: 1080 },
+                  zoom: true, // ask to control the camera's own zoom
+                },
+                deviceId
+                  ? { deviceId: { exact: deviceId } }
+                  : { facingMode: { ideal: "environment" } },
+              ),
             });
             if (request !== cameraRequest) {
               // Something else was chosen while permission was being asked.
@@ -1357,8 +1499,10 @@
             return;
           }
           reset("camera");
+          offerLensZoom();
+          listCameras();
           show();
-          tick();
+          startReading();
         }
 
         byId("camera-btn").addEventListener("click", function () {
@@ -1367,7 +1511,7 @@
             reset("idle");
             show();
           } else {
-            startCamera();
+            startCamera(null);
           }
         });
         document.addEventListener("visibilitychange", function () {
@@ -1410,8 +1554,13 @@
         }
 
         byId("freeze-btn").addEventListener("click", function () {
-          if (frozen) resume();
-          else freeze();
+          if (frozen) {
+            resume();
+            return;
+          }
+          freeze();
+          scan(); // read the frame being shown, whatever was agreed before
+          show();
         });
         function freeze() {
           // Keep the frame itself, so it can still be zoomed and turned.
@@ -1422,10 +1571,10 @@
         function resume() {
           frozen = false;
           editing = -1;
-          history = [];
+          forgetReadings();
           video.play();
           show();
-          tick();
+          startReading();
         }
 
         // ==================== MOVING THE PICTURE ====================
@@ -1446,33 +1595,89 @@
           };
         }
 
+        // ---------- Two-finger zoom ----------
+        // The live camera's own zoom goes first, as it keeps more detail.
+        function lensRange() {
+          var usable = mode === "camera" && !frozen && !byId("lens-zoom-row").hidden;
+          var slider = byId("lens-zoom");
+          return usable
+            ? { now: slider.value / slider.min, max: slider.max / slider.min }
+            : { now: 1, max: 1 };
+        }
+        function setPinch(total) {
+          var most = lensRange().max;
+          var lens = Math.min(most, Math.max(1, total));
+          var part = Math.min(MOST_ZOOM, Math.max(1, total / lens));
+          byId("zoom").value = (100 * Math.log(part)) / Math.log(MOST_ZOOM);
+          if (most > 1) {
+            byId("lens-zoom").value = lens * byId("lens-zoom").min;
+            applyLensZoom();
+          }
+          rescan();
+        }
+
+        var fingers = new Map(); // pointer id to its last point
+        var pinch = null;
         var drag = null;
+        function fingerGap() {
+          var points = Array.from(fingers.values());
+          return Math.max(
+            20,
+            Math.hypot(points[0].x - points[1].x, points[0].y - points[1].y),
+          );
+        }
+        // Stops the browser scrolling or zooming the whole page during a pinch.
+        ["touchstart", "touchmove"].forEach(function (type) {
+          overlay.addEventListener(type, function (event) {
+            if (mode !== "idle" && event.touches.length > 1 && event.cancelable) {
+              event.preventDefault();
+            }
+          }, { passive: false });
+        });
+
         overlay.addEventListener("pointerdown", function (event) {
           if (mode === "idle") return;
-          drag = { last: canvasPoint(event), moved: 0 };
+          var point = canvasPoint(event);
+          fingers.set(event.pointerId, point);
           overlay.setPointerCapture(event.pointerId);
+          if (fingers.size === 2) {
+            drag = null; // a pinch is neither a drag nor a tap
+            pinch = { gap: fingerGap(), zoom: lensRange().now * pictureZoom() };
+          } else if (fingers.size === 1) {
+            drag = { last: point, moved: 0 };
+          }
         });
         overlay.addEventListener("pointermove", function (event) {
-          if (!drag || !isStill() || pickingWhite) return;
+          if (!fingers.has(event.pointerId)) return;
           var point = canvasPoint(event);
+          fingers.set(event.pointerId, point);
+          if (pinch) {
+            if (fingers.size === 2) setPinch((pinch.zoom * fingerGap()) / pinch.gap);
+            return;
+          }
+          if (!drag) return;
           var dx = point.x - drag.last.x;
           var dy = point.y - drag.last.y;
           drag.moved += Math.hypot(dx, dy);
           if (drag.moved < 12) return; // still a tap
+          drag.last = point;
+          if (!isStill() || pickingWhite) return;
           var scale = viewScale();
           var angle = -viewAngle();
           focus.x -= (dx * Math.cos(angle) - dy * Math.sin(angle)) / scale;
           focus.y -= (dx * Math.sin(angle) + dy * Math.cos(angle)) / scale;
-          drag.last = point;
           rescan();
         });
-        overlay.addEventListener("pointercancel", function () {
-          drag = null;
-        });
-        overlay.addEventListener("pointerup", function (event) {
+        function liftFinger(event) {
           var tapped = drag && drag.moved < 12;
+          fingers.delete(event.pointerId);
           drag = null;
-          if (!tapped) return;
+          if (fingers.size < 2) pinch = null;
+          return tapped;
+        }
+        overlay.addEventListener("pointercancel", liftFinger);
+        overlay.addEventListener("pointerup", function (event) {
+          if (!liftFinger(event)) return;
           var point = canvasPoint(event);
           if (pickingWhite) setWhite(point);
           else if (isStill()) addBand(point);
@@ -1486,7 +1691,7 @@
           } else {
             pickingWhite = !pickingWhite;
           }
-          history = [];
+          forgetReadings();
           show();
         });
         function setWhite(point) {
@@ -1505,7 +1710,7 @@
             return;
           }
           white = READER.whiteGains(sum);
-          history = [];
+          forgetReadings();
           decodeFound();
           show();
         }
@@ -1581,7 +1786,7 @@
             chip.addEventListener("click", function () {
               settings[setting] = option[0];
               markChips(groupId, setting);
-              history = [];
+              forgetReadings();
               if (mode !== "idle") {
                 decodeFound();
                 show();
