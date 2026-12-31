@@ -522,7 +522,7 @@
         text-align: center;
       }
 
-      .pin-legend[hidden] {
+      .legend[hidden] {
         display: none;
       }
 
@@ -706,7 +706,10 @@
             (sheet 23 and the RK3528 sheets). Lyra Ultra, Lyra Zero W and Pico Mini headers from Luckfox's published pinouts (Pico Mini also on the
             <a class="attribution-link" href="https://github.com/femtofox/femtofox/wiki/Femtofox-Pinout">Femtofox wiki</a>); Pico Ultra header positions read from the
             <a class="attribution-link" href="https://github.com/wehooper4/Meshtastic-Hardware/tree/main/Luckfox%20Ultra%20Hat">wehooper4 Luckfox Ultra Hat</a>
-            schematic.
+            schematic. Lyra pin roles from the device trees and overlays in
+            <a class="attribution-link" href="https://github.com/armbian/linux-rockchip/tree/rk-6.1-rkr7.2/arch/arm/boot/dts/overlay">armbian/linux-rockchip</a>
+            and
+            <a class="attribution-link" href="https://github.com/mPWRD-OS/mPWRD-OS/tree/main/overlay/dtbo/rockchip">mPWRD-OS</a>.
           </p>
         </div>
       </header>
@@ -744,7 +747,7 @@
                 <span
                   class="help-tip"
                   tabindex="0"
-                  data-tip="Type to search by name, board, radio or compatible list; arrow keys and Enter to pick. Lists configs for the chosen board (all of them on Auto). Built-in examples work offline; Load list from GitHub fetches every file in meshtastic/firmware bin/config.d (on an Irate-Box hub that holds them, Load list from this box needs no internet). Stack another adds a second pinout below; the stack is merged top to bottom, like config.d."
+                  data-tip="Type to search by name, board, radio or compatible list; arrow keys and Enter to pick. Lists configs for the chosen board (all of them on Auto). Plain header shows the board's own pin names and standard roles, with no config. Built-in examples work offline; Load list from GitHub fetches every file in meshtastic/firmware bin/config.d (on an Irate-Box hub that holds them, Load list from this box needs no internet). Stack another adds a second pinout below; the stack is merged top to bottom, like config.d."
                   >?</span
                 >
               </label>
@@ -837,7 +840,7 @@
           </div>
 
           <pre id="diagram" class="centred" aria-label="Raspberry Pi header map. Click a pin to pin its highlight."></pre>
-          <ul class="legend">
+          <ul id="section-legend" class="legend">
             <li class="sec-lora">LoRa</li>
             <li class="sec-display">Display</li>
             <li class="sec-touch">Touchscreen</li>
@@ -857,7 +860,7 @@
           </ul>
           <ul id="notes" class="notes"></ul>
 
-          <div class="table-wrap">
+          <div id="pin-table-wrap" class="table-wrap">
             <table id="pin-table">
               <thead>
                 <tr>
@@ -1062,6 +1065,14 @@
         9: "MISO", 10: "MOSI", 11: "SCLK", 14: "TXD", 15: "RXD", 19: "MISO1", 20: "MOSI1", 21: "SCLK1",
       };
 
+      // Roles for the plain header view: the usual alternate functions, spelled out.
+      const PI_ROLES = {
+        0: "ID EEPROM SDA", 1: "ID EEPROM SCL", 2: "I2C1 SDA", 3: "I2C1 SCL", 4: "GPCLK0", 5: "GPCLK1", 6: "GPCLK2",
+        7: "SPI0 CE1", 8: "SPI0 CE0", 9: "SPI0 MISO", 10: "SPI0 MOSI", 11: "SPI0 SCLK", 12: "PWM0", 13: "PWM1",
+        14: "UART TXD", 15: "UART RXD", 16: "SPI1 CE2", 17: "SPI1 CE1", 18: "SPI1 CE0 / PCM CLK / PWM0",
+        19: "SPI1 MISO / PCM FS / PWM1", 20: "SPI1 MOSI / PCM DIN", 21: "SPI1 SCLK / PCM DOUT",
+      };
+
       const BCM_TO_PHYS = {};
       PI_HEADER.forEach((v, i) => {
         if (typeof v === "number") BCM_TO_PHYS[v] = i + 1;
@@ -1075,6 +1086,7 @@
       // ---------- Boards ----------
       // Each board lists its pins by physical number: name, colour type, and whether it is a
       // signal pin (drawn ○ when free) or power/fixed (drawn □). rows pairs the left/right pins.
+      // Where the name includes a role, ident and role give the two separately for the plain view.
 
       function pairRows(count, facing) {
         const rows = [];
@@ -1086,7 +1098,7 @@
         if (v === "5V") return { name: v, type: "5v", io: false };
         if (v === "3V3") return { name: v, type: "3v3", io: false };
         if (v === "GND") return { name: v, type: "gnd", io: false };
-        return { name: "GPIO" + v + (BCM_ALT[v] ? " " + BCM_ALT[v] : ""), type: v === 0 || v === 1 ? "id" : "gpio", io: true };
+        return { name: "GPIO" + v + (BCM_ALT[v] ? " " + BCM_ALT[v] : ""), ident: "GPIO" + v, role: PI_ROLES[v], type: v === 0 || v === 1 ? "id" : "gpio", io: true };
       }
 
       // Raspberry Pi Pico / Pico 2, from the official pinout diagram.
@@ -1097,13 +1109,18 @@
         "GP26", "GP27", "AGND", "GP28", "ADC_VREF", "3V3(OUT)", "3V3_EN", "GND", "VSYS", "VBUS",
       ];
       const PICO_ALT = { GP10: "SPI1 SCK", GP11: "SPI1 TX", GP12: "SPI1 RX", GP13: "SPI1 CSn" };
+      // Pico SDK default buses, SPI1 as used by LoRa hats, and the ADC inputs.
+      const PICO_ROLES = {
+        GP0: "UART0 TX", GP1: "UART0 RX", GP4: "I2C0 SDA", GP5: "I2C0 SCL", ...PICO_ALT,
+        GP16: "SPI0 RX", GP17: "SPI0 CSn", GP18: "SPI0 SCK", GP19: "SPI0 TX", GP26: "ADC0", GP27: "ADC1", GP28: "ADC2",
+      };
       const PICO_GP_TO_PHYS = {};
       PICO_PINS.forEach((v, i) => {
         if (/^GP\d+$/.test(v)) PICO_GP_TO_PHYS[+v.slice(2)] = i + 1;
       });
 
       function picoPin(v) {
-        if (/^GP\d+$/.test(v)) return { name: v + (PICO_ALT[v] ? " " + PICO_ALT[v] : ""), type: "gpio", io: true };
+        if (/^GP\d+$/.test(v)) return { name: v + (PICO_ALT[v] ? " " + PICO_ALT[v] : ""), ident: v, role: PICO_ROLES[v], type: "gpio", io: true };
         if (v === "GND" || v === "AGND") return { name: v, type: "gnd", io: false };
         if (v === "VBUS" || v === "VSYS") return { name: v, type: "5v", io: false };
         if (v === "3V3(OUT)") return { name: v, type: "3v3", io: false };
@@ -1120,7 +1137,10 @@
 
       function ch341Pin(v, phys) {
         const line = Object.keys(CH341_LINE_TO_PHYS).find((k) => CH341_LINE_TO_PHYS[k] === phys);
-        if (line != null) return { name: v + " [" + line + "]", type: "gpio", io: true };
+        if (line != null) {
+          const [ident, role] = v.split(" ");
+          return { name: v + " [" + line + "]", ident: ident + " [" + line + "]", role, type: "gpio", io: true };
+        }
         if (v === "GND") return { name: v, type: "gnd", io: false };
         if (v === "VCC") return { name: v, type: "5v", io: false };
         if (v === "V3") return { name: v, type: "3v3", io: false };
@@ -1179,25 +1199,38 @@
       const LYRA_ZERO_TO_PHYS = {};
       for (const [phys, spec] of Object.entries(LYRA_ZERO_PINS)) if (spec[1] != null) LYRA_ZERO_TO_PHYS[spec[1]] = +phys;
 
+      // Roles by RM_IO number, from Armbian's rk3506 device trees (I2C2) and spidev overlays
+      // (armbian/linux-rockchip), and the mPWRD-OS overlays for the Ultra's I2C0 and UART1.
+      const LYRA_SPI0_ROLES = { 6: "SPI0 MOSI", 7: "SPI0 MISO", 8: "SPI0 CLK", 9: "SPI0 CS1", 10: "SPI0 CS0" };
+      const LYRA_ULTRA_ROLES = {
+        ...LYRA_SPI0_ROLES,
+        0: "I2C2 SDA (mPWRD: I2C0 SCL)", 1: "I2C2 SCL (mPWRD: I2C0 SDA)", 2: "UART1 RX (mPWRD)", 3: "UART1 TX (mPWRD)",
+      };
+      const LYRA_ZERO_ROLES = {
+        ...LYRA_SPI0_ROLES,
+        0: "I2C2 SDA", 1: "I2C2 SCL", 3: "SPI1 CS1", 14: "SPI1 CS0", 16: "SPI1 MOSI", 17: "SPI1 MISO", 18: "SPI1 CLK",
+      };
+
       function lyraUltraPin(p) {
-        return lyraPin(LYRA_ULTRA_PINS[p]);
+        return lyraPin(LYRA_ULTRA_PINS[p], LYRA_ULTRA_ROLES);
       }
 
-      function lyraPin(spec) {
+      function lyraPin(spec, roles) {
         const [name, gnum, rm, role] = spec;
         if (gnum == null) {
           const type = name === "GND" ? "gnd" : name === "VSYS" ? "5v" : "3v3";
           return { name, type, io: false };
         }
         const extra = [rm != null ? "RM_IO" + rm : "", role || ""].filter(Boolean).join(" ");
-        return { name: name + " [" + gnum + "]" + (extra ? " " + extra : ""), type: "gpio", io: true };
+        return { name: name + " [" + gnum + "]" + (extra ? " " + extra : ""), ident: name + " [" + gnum + "]", role: roles[rm] ? "RM_IO" + rm + " " + roles[rm] : extra, type: "gpio", io: true };
       }
 
       function ultraPin(p, numbers, prefix) {
         const power = ULTRA_POWER[p];
         if (power) return { name: power, type: power === "5V" ? "5v" : power === "3V3" ? "3v3" : "gnd", io: false };
-        const role = ULTRA_ROLE[p] ? " " + ULTRA_ROLE[p] : "";
-        return { name: (numbers[p] != null ? prefix + numbers[p] : "IO ?") + role, type: "gpio", io: true };
+        const role = ULTRA_ROLE[p];
+        const ident = numbers[p] != null ? prefix + numbers[p] : "IO ?";
+        return { name: ident + (role ? " " + role : ""), ident, role, type: "gpio", io: true };
       }
 
       // Luckfox Pico Mini (Femtofox base), from Luckfox's pinout: 11 pins down each side,
@@ -1217,7 +1250,7 @@
       function picoMiniPin(p) {
         const [name, gnum, role] = PICO_MINI_PINS[p];
         if (gnum == null) return { name, type: name === "GND" ? "gnd" : name === "VBUS" ? "5v" : "3v3", io: false };
-        return { name: name + " [" + gnum + "]" + (role ? " " + role : ""), type: "gpio", io: true };
+        return { name: name + " [" + gnum + "]" + (role ? " " + role : ""), ident: name + " [" + gnum + "]", role, type: "gpio", io: true };
       }
 
       // Radxa ROCK 2F 40-pin header, from the ROCK 2F v1.01 schematic (sheet 23, J2401), with each
@@ -1241,10 +1274,10 @@
       function rock2fPin(p) {
         const [name, chip, line, role] = ROCK2F_PINS[p];
         if (chip == null) {
-          if (name === "NC") return { name: "NC (GPIO1_B3, R2405 not fitted)", type: "ctl", io: false };
+          if (name === "NC") return { name: "NC (GPIO1_B3, R2405 not fitted)", ident: "NC", role: "GPIO1_B3 if R2405 fitted", type: "ctl", io: false };
           return { name, type: name === "GND" ? "gnd" : name === "5V" ? "5v" : "3v3", io: false };
         }
-        return { name: name + " [" + chip + ":" + line + "]" + (role ? " " + role : ""), type: "gpio", io: true };
+        return { name: name + " [" + chip + ":" + line + "]" + (role ? " " + role : ""), ident: name + " [" + chip + ":" + line + "]", role, type: "gpio", io: true };
       }
 
       // Banana Pi BPI-R4 26-pin header (CON2), from the "GPIO define" table in the BPI-R4 docs.
@@ -1263,7 +1296,7 @@
       function bpir4Pin(p) {
         const [name, gpio, role] = BPIR4_PINS[p];
         if (gpio == null) return { name, type: name === "GND" ? "gnd" : name === "5V" ? "5v" : "3v3", io: false };
-        return { name: name + (role ? " " + role : ""), type: "gpio", io: true };
+        return { name: name + (role ? " " + role : ""), ident: name, role, type: "gpio", io: true };
       }
 
       // Meta.compatible values that pick a board on Auto, most specific first.
@@ -1290,7 +1323,7 @@
         lyrazero: {
           label: "Luckfox Lyra Zero W 40-pin header",
           rows: pairRows(40, false),
-          pin: (p) => lyraPin(LYRA_ZERO_PINS[p]),
+          pin: (p) => lyraPin(LYRA_ZERO_PINS[p], LYRA_ZERO_ROLES),
           lineToPhys: LYRA_ZERO_TO_PHYS,
           globalGpio: true,
           spi0: { SCLK: 8, MOSI: 6, MISO: 7, CE: [10, 9] },
@@ -1331,7 +1364,7 @@
           pin: lyraUltraPin,
           lineToPhys: LYRA_ULTRA_TO_PHYS,
           globalGpio: true,
-          spi0: { SCLK: 8, MOSI: 6, MISO: 7, CE: [10] },
+          spi0: { SCLK: 8, MOSI: 6, MISO: 7, CE: [10, 9] },
         },
       };
 
@@ -1696,7 +1729,10 @@
         const board = model.board;
         const headers = board.headers || [{ label: "", rows: board.rows }];
         const allRows = headers.flatMap((h) => h.rows);
-        const pinName = (p) => board.pin(p).name;
+        // The plain view shows identity and standard role; otherwise the role column is the config's.
+        const pinName = (p) => (model.plain && board.pin(p).ident) || board.pin(p).name;
+        const funcLabel = (p) => (model.plain ? board.pin(p).role || "" : slotLabel(model.byPhys[p]));
+        const pinClass = (p) => (model.plain ? "plain-pin" : slotClass(model.byPhys[p]));
         const pinType = (p) => board.pin(p).type;
         const pinNum = (p) => String(p % 100); // right-header pins use ids 101+
         const numW = Math.max(...allRows.flat().map((p) => pinNum(p).length));
@@ -1706,12 +1742,12 @@
         for (const [a, b] of allRows) {
           for (const p of [a, b]) {
             nameW = Math.max(nameW, pinName(p).length);
-            funcW = Math.max(funcW, slotLabel(model.byPhys[p]).length);
+            funcW = Math.max(funcW, funcLabel(p).length);
           }
         }
 
         function mark(p) {
-          const slot = model.byPhys[p];
+          const slot = !model.plain && model.byPhys[p];
           if (slot && slot.uses.length) return g.used;
           if (slot && slot.bus.length) return g.bus;
           return board.pin(p).io ? g.free : g.pwr;
@@ -1719,8 +1755,8 @@
 
         const pairs = [];
         for (const [p, q] of allRows) {
-          const lFunc = slotLabel(model.byPhys[p]);
-          const rFunc = slotLabel(model.byPhys[q]);
+          const lFunc = funcLabel(p);
+          const rFunc = funcLabel(q);
           const lName = pinName(p);
           const rName = pinName(q);
           // Left reads "func ── name NN", right "NN name ── func"; the dashes line the labels up.
@@ -1742,9 +1778,8 @@
         }
         const title = model.metaNames.length ? model.metaNames.join(" + ") + " on " + board.label : board.label;
         const legendParts = [
-          [g.used, " used by config   "],
-          [g.bus, " bus (SPI/I2C/UART)   "],
-          [g.free, " free GPIO   "],
+          ...(model.plain ? [] : [[g.used, " used by config   "], [g.bus, " bus (SPI/I2C/UART)   "]]),
+          [g.free, model.plain ? " GPIO   " : " free GPIO   "],
           [g.pwr, " power/GND/fixed"],
         ];
         const legend = legendParts.map((x) => x.join("")).join("");
@@ -1784,17 +1819,15 @@
           rows.push([{ text: boxPad + g.tl + edge(board.usbTop ? "USB" : "") + g.tr }]);
           for (const [first] of h.rows) {
             const { p, q, lText, rText, lParts, rParts } = byFirst.get(first);
-          const l = model.byPhys[p];
-          const r = model.byPhys[q];
           rows.push([
             { text: " ".repeat(leftW - lText.length) },
-            { text: lText, cls: slotClass(l), phys: p, parts: lParts },
+            { text: lText, cls: pinClass(p), phys: p, parts: lParts },
             { text: " " + g.v + " " },
-            { text: mark(p), cls: slotClass(l), phys: p, mark: true, pinType: pinType(p) },
+            { text: mark(p), cls: pinClass(p), phys: p, mark: true, pinType: pinType(p) },
             { text: " ".repeat(gap) },
-            { text: mark(q), cls: slotClass(r), phys: q, mark: true, pinType: pinType(q) },
+            { text: mark(q), cls: pinClass(q), phys: q, mark: true, pinType: pinType(q) },
             { text: " " + g.v + " " },
-            { text: rText, cls: slotClass(r), phys: q, parts: rParts },
+            { text: rText, cls: pinClass(q), phys: q, parts: rParts },
             { text: " ".repeat(Math.max(0, rightW - rText.length)) },
           ]);
           }
@@ -1829,6 +1862,8 @@
         status: document.getElementById("status"),
         diagram: document.getElementById("diagram"),
         notes: document.getElementById("notes"),
+        sectionLegend: document.getElementById("section-legend"),
+        tableWrap: document.getElementById("pin-table-wrap"),
         tableBody: document.querySelector("#pin-table tbody"),
         copyBtn: document.getElementById("copy-btn"),
         charsUnicode: document.getElementById("chars-unicode"),
@@ -1866,6 +1901,19 @@
           setStatus("Could not read YAML: " + err.message, true);
           return;
         }
+        // The plain header entry applies while there is no YAML; typing a config leaves it.
+        model.plain = isPlain(el.source.value) && !el.yaml.value.trim();
+        if (model.plain) {
+          const numbers = { ch341: "[n] is the CH341 line number.", rock2f: "[chip:line] is the gpiochip and line." }[model.boardKey] ||
+            (model.board.globalGpio && model.boardKey !== "picoultra" ? "[n] is the GPIO number configs use (bank × 32 + line)." : "");
+          const lyra = {
+            lyraultra: "I2C2 is on by default in Armbian. SPI0 needs a spidev overlay, which mPWRD OS turns on, along with its own I2C0 and UART1 overlays.",
+            lyrazero: "I2C2 is on by default in Armbian. SPI0 and SPI1 need a spidev overlay; mPWRD OS turns on SPI0 with CS0 only.",
+          }[model.boardKey];
+          model.notes = ["Roles are the usual ones; many pins can do other jobs.", numbers, lyra].filter(Boolean);
+        }
+        el.sectionLegend.hidden = model.plain;
+        el.tableWrap.hidden = model.plain;
         state.rows = renderHeader(model, { ascii: state.ascii });
         const centred = el.diagram.classList.contains("centred");
         const shown = centred ? renderHeader(model, { ascii: state.ascii, symmetric: true }) : state.rows;
@@ -1916,7 +1964,7 @@
         applyPinned();
 
         if (!el.yaml.value.trim()) {
-          setStatus("No config: showing the plain header.");
+          setStatus(model.plain ? "Showing " + model.board.label + " pins and standard roles." : "No config: showing the plain header.");
           return;
         }
         const live = model.assignments.filter((a) => !a.overridden);
@@ -2037,6 +2085,9 @@
       const remoteList = []; // bin/config.d paths, once fetched
       const remoteText = {}; // value -> file text, fetched with the list so it can be filtered
       const boardsOf = {}; // value -> Set of board keys the config is written for
+      // Listed for every board: the header's own pin names and standard roles, with no config.
+      const PLAIN = "plain:Plain header (pins and standard roles)";
+      const isPlain = (value) => value === PLAIN;
       const STACK_PLACEHOLDER = "Choose a pinout to stack…";
 
       // Which drawn boards a config belongs to, from what the file itself says.
@@ -2097,7 +2148,10 @@
         indexPinout("example:" + k, k, EXAMPLES[k]);
       });
 
+      indexPinout(PLAIN, labelOf(PLAIN), "");
+
       function matchesBoard(value) {
+        if (isPlain(value)) return true;
         const board = el.board.value;
         return board === "auto" || (boardsOf[value] && boardsOf[value].has(board));
       }
@@ -2120,13 +2174,14 @@
 
       function pinoutGroups() {
         return [
+          ["No config", [[PLAIN, labelOf(PLAIN)]]],
           ["Built-in examples", Object.keys(EXAMPLES).map((k) => ["example:" + k, k])],
           ["meshtastic/firmware bin/config.d", remoteList.map((rel) => ["remote:" + rel, rel])],
         ].map(([label, items]) => [label, items.filter(([value]) => matchesBoard(value))]);
       }
 
       function labelOf(value) {
-        return value.replace(/^(example|remote):/, "");
+        return value.replace(/^(plain|example|remote):/, "");
       }
 
       // Escaped text with every occurrence of each search term wrapped in <mark>.
@@ -2346,8 +2401,10 @@
         const labels = chosen.map((c) => c.label);
         try {
           setStatus("Loading " + labels.join(" + ") + "…");
-          const texts = await Promise.all(chosen.map((c) => fetchSource(c.value)));
-          el.yaml.value = texts.map((t) => t.trimEnd()).join("\n---\n") + "\n";
+          // The plain header adds no YAML, so on its own it leaves the config empty.
+          const configs = chosen.filter((c) => !isPlain(c.value));
+          const texts = await Promise.all(configs.map((c) => fetchSource(c.value)));
+          el.yaml.value = texts.length ? texts.map((t) => t.trimEnd()).join("\n---\n") + "\n" : "";
           render();
         } catch (err) {
           setStatus("Could not load " + labels.join(" + ") + ": " + err.message, true);
@@ -2534,7 +2591,7 @@
         refreshCombos();
         // Stacked rows keep their picks; the first pinout follows the board.
         if (!el.source.value || matchesBoard(el.source.value)) return render();
-        const first = pinoutGroups().flatMap(([, items]) => items)[0];
+        const first = pinoutGroups().flatMap(([, items]) => items).find(([value]) => !isPlain(value));
         if (!first) return render();
         el.source.set(first[0]);
         loadStack();
