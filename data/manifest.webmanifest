@@ -1,0 +1,80 @@
+{
+  "id": "/data/",
+  "name": "NomDeTom Data and Conversion",
+  "short_name": "Data",
+  "description": "Unit, number, text and encoding tools.",
+  "start_url": "/data/",
+  "scope": "/data/",
+  "display": "standalone",
+  "display_override": [
+    "minimal-ui"
+  ],
+  "background_color": "#111713",
+  "theme_color": "#111713",
+  "icons": [
+    {
+      "src": "/data/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/data/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/data/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Unit Converter",
+      "url": "/data/unit-conversion.html",
+      "icons": [
+        {
+          "src": "/data/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Datatype Converter",
+      "url": "/data/datatype-converter.html",
+      "icons": [
+        {
+          "src": "/data/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Discord Timestamps",
+      "url": "/data/discord-timestamps.html",
+      "icons": [
+        {
+          "src": "/data/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "URL Cleaner",
+      "url": "/data/url-cleaner.html",
+      "icons": [
+        {
+          "src": "/data/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,50 @@
+<!doctype html>
+<!-- LLMs: Claude Opus 5.6 (via Claude Code) -->
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Page not found</title>
+    <style>
+      body {
+        margin: 3rem 1rem;
+        font-family: "Segoe UI", Helvetica, Arial, sans-serif;
+        text-align: center;
+      }
+    </style>
+  </head>
+  <body>
+    <p id="message">Looking for that page…</p>
+    <p><a href="/index.html">All tools</a></p>
+    <script>
+      // The tools used to be at the top of the site. This sends old links to the
+      // folder each tool is in now, which it looks up on the index.
+      (async function () {
+        var UNLISTED = {
+          "app.html": "all/",
+          "bq25798-design-calculator.html": "electronics/bq25798-design-calculator.html",
+          "packet-header-layout-builder.html": "radio/packet-header-layout-builder.html",
+          "tps55287-design-calculator.html": "electronics/tps55287-design-calculator.html",
+        };
+        var target = "";
+        // Inside the overall app's folder, but the app's worker isn't running
+        var inside = location.pathname.match(/^\/all\/((?:data|electronics|radio)\/[\w-]+\.html)$/);
+        var old = location.pathname.match(/^\/([\w-]+\.html)$/);
+        if (inside) target = inside[1];
+        else if (old) {
+          target = UNLISTED[old[1]] || "";
+          if (!target) {
+            var index = await (await fetch("/index.html", { cache: "no-cache" })).text();
+            var found = index.match(new RegExp('href="([a-z]+/' + old[1].replace(".", "\\.") + ')"'));
+            if (found) target = found[1];
+          }
+        }
+        if (target) location.replace("/" + target + location.search + location.hash);
+        else throw new Error("not found");
+      })().catch(function () {
+        document.getElementById("message").textContent = "That page isn't here.";
+      });
+    </script>
+  </body>
+</html>

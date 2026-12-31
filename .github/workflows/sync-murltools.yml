@@ -21,7 +21,7 @@ env:
   SOURCE_REPO: NomDeTom/murltools
   SOURCE_REF: all-in-one
   SOURCE_PATH: murltools.html
-  TARGET_PATH: meshtastic-url-tool.html
+  TARGET_PATH: radio/meshtastic-url-tool.html
 
 jobs:
   sync:
@@ -47,7 +47,7 @@ jobs:
             exit 1
           fi
 
-      - name: Make it part of the installable app
+      - name: Make it part of the installable apps
         run: |
           # The app manifest and bar colours belong to this site, not the source.
           if ! grep -q 'rel="manifest"' fetched.html; then

@@ -12,7 +12,7 @@ if (!dir || !fs.existsSync(dir)) {
   console.log('skip find-packets test (set RX_CAPTURES to the capture folder)');
   process.exit(0);
 }
-const html = fs.readFileSync(path.join(__dirname, '..', 'lora-iq-viewer.html'), 'utf8');
+const html = fs.readFileSync(path.join(__dirname, '..', 'radio', 'lora-iq-viewer.html'), 'utf8');
 const DSP = new Function(html.match(/\/\/ BEGIN DSP([\s\S]*?)\/\/ END DSP/)[1] + '\nreturn DSP;')();
 const IQ = new Function(html.match(/<script>\s*(\/\*[\s\S]*?root\.IQReaders[\s\S]*?)<\/script>/)[1] + '\nreturn globalThis.IQReaders;')();
 

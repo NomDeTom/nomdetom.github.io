@@ -1,0 +1,2293 @@
+<!doctype html>
+<!-- Agentic tools: spell-check, 3-state theme system, accessibility audit & fixes, attribution system -->
+<!-- LLMs: GPT-5.4, GPT-5.3 Codex, Claude Sonnet, Claude Haiku 4.5 (via GitHub Copilot Chat agent) -->
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#f7f7f2" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#111713" media="(prefers-color-scheme: dark)" />
+    <title>Solar Panel Sense Checker</title>
+    <style>
+      :root {
+        --page-bg: #f7f7f2;
+        --panel-bg: #ffffff;
+        --field-bg: #ffffff;
+        --text: #1f2520;
+        --muted: #5c645d;
+        --border: #d9ddd4;
+        --accent: #1d6b43;
+        --accent-soft: #eef6ef;
+      }
+
+      :root[data-theme="dark"] {
+        --page-bg: #111713;
+        --panel-bg: #1a241d;
+        --field-bg: #131b15;
+        --text: #e5efe6;
+        --muted: #b2beb4;
+        --border: #3a4d40;
+        --accent: #81d39d;
+        --accent-soft: #23362a;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        background: var(--page-bg);
+        color: var(--text);
+        font-family: "Segoe UI", Helvetica, Arial, sans-serif;
+        line-height: 1.5;
+      }
+
+      main {
+        width: min(100%, 96rem);
+        margin: 0 auto;
+        padding: 2rem 1rem 3rem;
+      }
+
+      header {
+        margin-bottom: 1rem;
+      }
+
+      h1 {
+        margin: 0;
+        font-size: clamp(2rem, 5vw, 2.75rem);
+        line-height: 1.1;
+      }
+
+      .subtitle {
+        margin: 0.5rem 0 0;
+        color: var(--muted);
+        font-size: 0.98rem;
+      }
+
+      .calculator-actions {
+        margin-top: 1rem;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.6rem;
+      }
+
+      .parser-toggle-row {
+        margin-top: 0.6rem;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.6rem;
+      }
+
+      .calculator-actions .add-calculator-btn {
+        display: none;
+      }
+
+      .action-btn {
+        border: 1px solid var(--border);
+        background: var(--panel-bg);
+        color: var(--text);
+        padding: 0.45rem 0.75rem;
+        font: inherit;
+        font-size: 0.9rem;
+        line-height: 1.2;
+        cursor: pointer;
+      }
+
+      .action-btn:hover {
+        border-color: var(--accent);
+        color: var(--accent);
+      }
+
+      a.action-btn {
+        display: inline-block;
+        text-decoration: none;
+      }
+
+      .export-card-row {
+        margin-top: 1rem;
+      }
+
+      .hosted-note {
+        margin: 0.55rem 0 0;
+        color: var(--muted);
+        font-size: 0.88rem;
+      }
+
+      .attribution-block[hidden] {
+        display: none !important;
+      }
+
+      .attribution-link {
+        color: inherit;
+        text-decoration: underline;
+      }
+
+      .add-calculator-btn {
+        border-style: dashed;
+        width: fit-content;
+        min-width: 12rem;
+        align-self: start;
+        /* push down past the calculator-label + grid gap so top edge aligns with the inputs section */
+        margin-top: calc(0.9rem * 1.5 + 1rem);
+        min-height: 21.35rem;
+        padding: 0.55rem 1rem;
+      }
+
+      .calculator-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+        gap: 1rem;
+        margin-top: 1rem;
+      }
+
+      .paste-parser {
+        margin-top: 1rem;
+        background: var(--panel-bg);
+        border: 1px solid var(--border);
+        padding: 1rem;
+        display: grid;
+        gap: 0.8rem;
+      }
+
+      .paste-parser[hidden] {
+        display: none !important;
+      }
+
+      .paste-parser textarea {
+        width: 100%;
+        min-height: 7.5rem;
+        resize: vertical;
+        border: 1px solid var(--border);
+        padding: 0.75rem 0.85rem;
+        font: inherit;
+        background: var(--field-bg);
+        color: var(--text);
+      }
+
+      .paste-parser textarea:focus {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+        border-color: var(--accent);
+      }
+
+      .parser-results {
+        display: grid;
+        gap: 0.55rem;
+      }
+
+      .parser-result-row {
+        display: grid;
+        grid-template-columns: minmax(0, 13rem) minmax(0, 1fr);
+        gap: 0.75rem;
+        align-items: start;
+        border-top: 1px solid var(--border);
+        padding-top: 0.55rem;
+      }
+
+      .parser-result-row:first-child {
+        border-top: 0;
+        padding-top: 0;
+      }
+
+      .parser-result-label {
+        color: var(--muted);
+        font-weight: 600;
+        font-size: 0.9rem;
+      }
+
+      .parser-result-values {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.35rem;
+      }
+
+      .parser-chip {
+        border: 1px solid var(--border);
+        background: var(--accent-soft);
+        color: var(--text);
+        padding: 0.15rem 0.45rem;
+        font-size: 0.9rem;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+        font: inherit;
+        cursor: pointer;
+      }
+
+      .parser-chip:hover {
+        border-color: var(--accent);
+      }
+
+      .parser-chip[aria-pressed="true"] {
+        border-color: var(--accent);
+        background: var(--accent);
+        color: var(--panel-bg);
+      }
+
+      .parser-empty {
+        color: var(--muted);
+        font-size: 0.9rem;
+      }
+
+      .parser-status {
+        color: var(--muted);
+        font-size: 0.88rem;
+        min-height: 1.2em;
+      }
+
+      .free-text-field[hidden] {
+        display: none !important;
+      }
+
+      .export-panel {
+        margin-top: 1rem;
+        background: var(--panel-bg);
+        border: 1px solid var(--border);
+        padding: 1rem;
+        display: grid;
+        gap: 0.8rem;
+      }
+
+      .export-panel[hidden] {
+        display: none !important;
+      }
+
+      .export-panel textarea {
+        width: 100%;
+        min-height: 10rem;
+        resize: vertical;
+        border: 1px solid var(--border);
+        padding: 0.75rem 0.85rem;
+        font: inherit;
+        font-family: monospace;
+        background: var(--field-bg);
+        color: var(--text);
+      }
+
+      .export-status {
+        color: var(--muted);
+        font-size: 0.88rem;
+        min-height: 1.2em;
+      }
+
+      .calculator-card {
+        display: grid;
+        gap: 1rem;
+      }
+
+      .calculator-label {
+        margin: 0;
+        color: var(--muted);
+        font-size: 0.9rem;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+      }
+
+      section {
+        background: var(--panel-bg);
+        border: 1px solid var(--border);
+        padding: 1rem;
+      }
+
+      .formulas-section {
+        margin-top: 1.5rem;
+      }
+
+      h2 {
+        margin: 0 0 1rem;
+        font-size: 1rem;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: var(--muted);
+      }
+
+      form {
+        display: grid;
+        gap: 0.9rem;
+      }
+
+      .field {
+        display: grid;
+        gap: 0.35rem;
+      }
+
+      .field-row {
+        display: grid;
+        grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+        grid-template-areas:
+          "eff-label out-label"
+          "eff-input out-input";
+        column-gap: 0.9rem;
+        row-gap: 0.35rem;
+        align-items: start;
+      }
+
+      .field-row > label {
+        display: block;
+        align-self: start;
+        min-height: 2.6em;
+      }
+
+      .field-row > label:nth-of-type(1) {
+        grid-area: eff-label;
+      }
+
+      .field-row > label:nth-of-type(2) {
+        grid-area: out-label;
+      }
+
+      .field-row > .input-claimed-efficiency {
+        grid-area: eff-input;
+      }
+
+      .field-row > .value-with-unit {
+        grid-area: out-input;
+      }
+
+      label {
+        font-weight: 600;
+        display: grid;
+        gap: 0.35rem;
+      }
+
+      input,
+      select {
+        width: 100%;
+        padding: 0.75rem 0.85rem;
+        border: 1px solid var(--border);
+        border-radius: 0;
+        background: var(--field-bg);
+        color: var(--text);
+        font: inherit;
+      }
+
+      input:focus,
+      select:focus {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+        border-color: var(--accent);
+      }
+
+      .value-with-unit {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: 0.5rem;
+      }
+
+      .value-with-unit input {
+        min-width: 0;
+      }
+
+      .value-with-unit select {
+        width: auto;
+        min-width: 4.5rem;
+        padding-left: 0.5rem;
+        padding-right: 0.5rem;
+      }
+
+      output {
+        display: block;
+        width: 100%;
+      }
+
+      .results {
+        display: grid;
+        gap: 0.75rem;
+      }
+
+      .output-pair {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 0.9rem;
+      }
+
+      .result-group {
+        border-top: 1px solid var(--border);
+        padding-top: 0.85rem;
+      }
+
+      .result-group-title {
+        margin: 0 0 0.35rem;
+        color: var(--muted);
+        font-size: 0.9rem;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+      }
+
+      .result-grid-stc {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+        gap: 0.75rem;
+      }
+
+      .result-grid-stc .result {
+        grid-template-columns: 1fr;
+        row-gap: 0.35rem;
+        align-items: start;
+        padding: 0.75rem;
+        border: 1px solid var(--border);
+      }
+
+      .result-grid-stc .result:first-child {
+        border-top: 1px solid var(--border);
+        padding-top: 0.75rem;
+      }
+
+      .result-grid-stc .result-value {
+        justify-self: start;
+        text-align: left;
+      }
+
+      .result-grid-stc .result-value--power,
+      .result-grid-stc .result-value--current {
+        justify-items: start;
+      }
+
+      .result {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 8ch;
+        align-items: baseline;
+        column-gap: 1rem;
+        padding: 0.85rem 0;
+        border-top: 1px solid var(--border);
+      }
+
+      .result:first-child {
+        border-top: 0;
+        padding-top: 0;
+      }
+
+      .result-label {
+        color: var(--muted);
+        min-width: 0;
+        overflow-wrap: normal;
+        word-break: normal;
+        white-space: normal;
+      }
+
+      .result-value {
+        font-size: 1.3rem;
+        font-variant-numeric: tabular-nums;
+        font-weight: 700;
+        text-align: right;
+        white-space: normal;
+        width: 8ch;
+        justify-self: end;
+        line-height: 1.1;
+      }
+
+      .result-value--power {
+        display: inline-grid;
+        justify-items: end;
+        row-gap: 0.08rem;
+        width: 8ch;
+      }
+
+      .result-value-number {
+        white-space: nowrap;
+      }
+
+      .result-value-unit {
+        font-size: 0.75em;
+        font-weight: 600;
+        color: var(--muted);
+        line-height: 1;
+        white-space: nowrap;
+      }
+
+      .formula-note {
+        margin-top: 1rem;
+        padding: 0.8rem 0.9rem;
+        background: var(--accent-soft);
+        color: var(--muted);
+        font-size: 0.92rem;
+        display: grid;
+        gap: 0.35rem;
+      }
+
+      .formula-note span {
+        display: block;
+      }
+
+      .optional {
+        font-weight: 400;
+        color: var(--muted);
+        font-size: 0.88em;
+      }
+
+      .result-value--current {
+        display: inline-grid;
+        justify-items: end;
+        row-gap: 0.08rem;
+        width: 8ch;
+      }
+
+      @media (max-width: 640px) {
+        main {
+          padding: 1.25rem 0.9rem 2rem;
+        }
+
+        .result {
+          align-items: flex-start;
+          flex-direction: column;
+        }
+
+        .result-value {
+          text-align: left;
+        }
+
+        .output-pair {
+          grid-template-columns: 1fr;
+        }
+      }
+
+      .page-footer {
+        margin: 2rem 0 0;
+        padding-top: 0.75rem;
+        border-top: 1px solid var(--border);
+        color: var(--muted);
+        font-size: 0.82rem;
+        text-align: center;
+      }
+    </style>
+    <link rel="stylesheet" href="../directory-override.css" />
+    <link rel="manifest" href="manifest.webmanifest" />
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>Solar Panel Sense Checker</h1>
+        <p class="subtitle">
+          A self-contained calculator to spot silly marketing claims
+        </p>
+        <div class="parser-toggle-row">
+          <a class="action-btn" href="index.html">Back to index</a>
+          <button
+            id="toggle-theme-btn"
+            class="action-btn"
+            type="button"
+            aria-pressed="false"
+          >
+            Theme: Auto
+          </button>
+          <button
+            id="toggle-attribution-btn"
+            class="action-btn"
+            type="button"
+            aria-expanded="true"
+          >
+            Hide attribution
+          </button>
+        </div>
+        <div id="attribution-block" class="attribution-block">
+          <p id="hosted-note" class="hosted-note">
+            Did you know: this calculator can be saved and used locally!
+          </p>
+          <p class="hosted-note">
+            CC BY-SA 4.0 • By NomDeTom •
+            <a
+              class="attribution-link"
+              href="https://github.com/nomdetom/nomdetom.github.io"
+              >GitHub repo</a
+            >
+            •
+            <a class="attribution-link" href="https://buymeacoffee.com/nomdetom"
+              >Buy me a coffee</a
+            >
+          </p>
+        </div>
+        <div class="calculator-actions">
+          <button id="add-high-example-btn" class="action-btn" type="button">
+            Add example high efficiency panel
+          </button>
+          <button id="add-low-example-btn" class="action-btn" type="button">
+            Add example low efficiency panel
+          </button>
+          <button
+            id="toggle-parser-btn"
+            class="action-btn"
+            type="button"
+            aria-expanded="false"
+            aria-controls="paste-parser-panel"
+          >
+            Show regex parser
+          </button>
+          <button
+            id="toggle-notes-btn"
+            class="action-btn"
+            type="button"
+            aria-expanded="false"
+          >
+            Show free text on calculators
+          </button>
+          <button id="export-results-btn" class="action-btn" type="button">
+            Export markdown table
+          </button>
+        </div>
+      </header>
+
+      <section id="export-panel" class="export-panel" hidden>
+        <h2>Exported Markdown</h2>
+        <div>
+          <button id="copy-export-btn" class="action-btn" type="button">
+            Copy markdown
+          </button>
+        </div>
+        <textarea
+          id="export-output"
+          readonly
+          aria-label="Exported markdown table"
+        ></textarea>
+        <div id="export-status" class="export-status"></div>
+      </section>
+
+      <section id="paste-parser-panel" class="paste-parser" hidden>
+        <h2>Paste Regex Parser</h2>
+        <div class="field">
+          <label for="parser-input">Pasted product text</label>
+          <textarea
+            id="parser-input"
+            placeholder="Paste listing text here, then extract likely length, width, voltage, power, and efficiency values."
+          ></textarea>
+        </div>
+        <div>
+          <button id="parse-input-btn" class="action-btn" type="button">
+            Extract candidates
+          </button>
+          <button
+            id="apply-parser-btn"
+            class="action-btn"
+            type="button"
+            disabled
+          >
+            Apply to newest calculator
+          </button>
+        </div>
+        <div id="parser-status" class="parser-status"></div>
+        <div class="parser-results" id="parser-results">
+          <div class="parser-result-row">
+            <div class="parser-result-label">Possible lengths</div>
+            <div class="parser-result-values" id="parser-length-results">
+              <span class="parser-empty">No matches yet</span>
+            </div>
+          </div>
+          <div class="parser-result-row">
+            <div class="parser-result-label">Possible widths</div>
+            <div class="parser-result-values" id="parser-width-results">
+              <span class="parser-empty">No matches yet</span>
+            </div>
+          </div>
+          <div class="parser-result-row">
+            <div class="parser-result-label">Possible voltages</div>
+            <div class="parser-result-values" id="parser-voltage-results">
+              <span class="parser-empty">No matches yet</span>
+            </div>
+          </div>
+          <div class="parser-result-row">
+            <div class="parser-result-label">Possible power outputs</div>
+            <div class="parser-result-values" id="parser-power-results">
+              <span class="parser-empty">No matches yet</span>
+            </div>
+          </div>
+          <div class="parser-result-row">
+            <div class="parser-result-label">Possible efficiencies</div>
+            <div class="parser-result-values" id="parser-efficiency-results">
+              <span class="parser-empty">No matches yet</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <div id="calculator-grid" class="calculator-grid">
+        <button
+          id="add-calculator-btn"
+          class="action-btn add-calculator-btn"
+          type="button"
+        >
+          Add calculator
+        </button>
+      </div>
+
+      <section class="formulas-section">
+        <h2>Formulas</h2>
+        <p class="formula-note">
+          <span>area (mm²) = length (mm) × width (mm)</span>
+          <span
+            >ideal expected output (from efficiency) = area (mm²) × 1000 W/m² ×
+            claimed efficiency (%)</span
+          >
+          <span
+            >adjusted output (from efficiency) = ideal expected output ×
+            0.8</span
+          >
+          <span
+            >expected efficiency (from claimed output) = claimed output (W) ÷
+            (area (mm²) × 1000 W/m²) × 100</span
+          >
+          <span
+            >adjusted output (from claimed output) = claimed output (W) ×
+            0.8</span
+          >
+        </p>
+      </section>
+
+      <template id="calculator-template">
+        <article class="calculator-card">
+          <p class="calculator-label">Calculator</p>
+
+          <section>
+            <h2>Inputs</h2>
+            <form class="solar-form">
+              <div class="field free-text-field" hidden>
+                <label
+                  >Free text
+                  <input
+                    class="input-free-text"
+                    type="text"
+                    placeholder="Add context, source, or notes"
+                  />
+                </label>
+              </div>
+
+              <div class="field">
+                <label
+                  >Length (mm)
+                  <input
+                    class="input-length"
+                    type="number"
+                    inputmode="decimal"
+                    step="any"
+                    min="0"
+                    value="40"
+                  />
+                </label>
+              </div>
+
+              <div class="field">
+                <label
+                  >Width (mm)
+                  <input
+                    class="input-width"
+                    type="number"
+                    inputmode="decimal"
+                    step="any"
+                    min="0"
+                    value="40"
+                  />
+                </label>
+              </div>
+
+              <div class="field">
+                <label
+                  >Voltage (V) <span class="optional">(optional)</span>
+                  <input
+                    class="input-voltage"
+                    type="number"
+                    inputmode="decimal"
+                    step="any"
+                    min="0"
+                    placeholder="e.g. 5"
+                  />
+                </label>
+              </div>
+
+              <div class="field-row">
+                <label>Claimed efficiency (%)</label>
+                <label>Claimed output</label>
+                <input
+                  class="input-claimed-efficiency"
+                  type="number"
+                  inputmode="decimal"
+                  step="any"
+                  min="0"
+                  value="10"
+                  aria-label="Claimed efficiency percent"
+                />
+                <div class="value-with-unit">
+                  <input
+                    class="input-claimed-output"
+                    type="number"
+                    inputmode="decimal"
+                    step="any"
+                    min="0"
+                    value="0.2"
+                    aria-label="Claimed output value"
+                  />
+                  <select
+                    class="input-claimed-output-unit"
+                    aria-label="Claimed output unit"
+                  >
+                    <option value="W" selected>W</option>
+                    <option value="mW">mW</option>
+                    <option value="uW">μW</option>
+                  </select>
+                </div>
+              </div>
+            </form>
+          </section>
+
+          <section>
+            <h2>Outputs</h2>
+            <output class="results" aria-live="polite" aria-atomic="true">
+              <div class="result">
+                <span class="result-label">Area (mm²)</span>
+                <span class="result-value output-area">0 mm²</span>
+              </div>
+              <div class="output-pair">
+                <div class="result-group">
+                  <p class="result-group-title">From Claimed Efficiency</p>
+                  <div class="result">
+                    <span class="result-label">Ideal expected output</span>
+                    <span
+                      class="result-value result-value--power output-ideal-efficiency"
+                      ><span class="result-value-number">0</span
+                      ><span class="result-value-unit">W</span></span
+                    >
+                  </div>
+                  <div class="result output-current-row" style="display: none">
+                    <span class="result-label">Ideal expected current</span>
+                    <span
+                      class="result-value result-value--current output-ideal-current"
+                      ><span class="result-value-number">—</span
+                      ><span class="result-value-unit"></span
+                    ></span>
+                  </div>
+                  <div class="result">
+                    <span class="result-label"
+                      >Adjusted output (NOCT,<wbr /> 80%)</span
+                    >
+                    <span
+                      class="result-value result-value--power output-adjusted-efficiency"
+                      ><span class="result-value-number">0</span
+                      ><span class="result-value-unit">W</span></span
+                    >
+                  </div>
+                </div>
+                <div class="result-group">
+                  <p class="result-group-title">From Claimed Output</p>
+                  <div class="result">
+                    <span class="result-label">Expected efficiency (%)</span>
+                    <span class="result-value output-expected-efficiency"
+                      >0%</span
+                    >
+                  </div>
+                  <div
+                    class="result output-current-output-row"
+                    style="display: none"
+                  >
+                    <span class="result-label">Ideal expected current</span>
+                    <span
+                      class="result-value result-value--current output-ideal-current-output"
+                      ><span class="result-value-number">—</span
+                      ><span class="result-value-unit"></span
+                    ></span>
+                  </div>
+                  <div class="result">
+                    <span class="result-label"
+                      >Adjusted output (NOCT,<wbr /> 80%)</span
+                    >
+                    <span
+                      class="result-value result-value--power output-adjusted-output"
+                      ><span class="result-value-number">0</span
+                      ><span class="result-value-unit">W</span></span
+                    >
+                  </div>
+                </div>
+              </div>
+              <div class="result-group">
+                <p class="result-group-title">Expected Output At STC based on area</p>
+                <div class="result-grid-stc">
+                  <div class="result">
+                    <span class="result-label">10% efficiency</span>
+                    <span class="result-value result-value--power output-stc-10"
+                      ><span class="result-value-number">0</span
+                      ><span class="result-value-unit">W</span></span
+                    >
+                  </div>
+                  <div class="result">
+                    <span class="result-label">15% efficiency</span>
+                    <span class="result-value result-value--power output-stc-15"
+                      ><span class="result-value-number">0</span
+                      ><span class="result-value-unit">W</span></span
+                    >
+                  </div>
+                  <div class="result">
+                    <span class="result-label">20% efficiency</span>
+                    <span class="result-value result-value--power output-stc-20"
+                      ><span class="result-value-number">0</span
+                      ><span class="result-value-unit">W</span></span
+                    >
+                  </div>
+                </div>
+              </div>
+            </output>
+            <div class="export-card-row">
+              <button class="action-btn export-card-btn" type="button">
+                Export this calculator
+              </button>
+            </div>
+          </section>
+        </article>
+      </template>
+    </main>
+
+    <footer class="page-footer">
+      Last updated: <time datetime="2026-10-01">1 October 2026</time>
+      <p class="keywords">Keywords: photovoltaic, PV, watts, efficiency, panel size, fake rating, marketing claims, scam, product listing, solar power</p>
+    </footer>
+
+
+    <script>
+      (function () {
+        var calculatorGrid = document.getElementById("calculator-grid");
+        var calculatorTemplate = document.getElementById("calculator-template");
+        var addCalculatorButton = document.getElementById("add-calculator-btn");
+        var addHighExampleButton = document.getElementById(
+          "add-high-example-btn",
+        );
+        var addLowExampleButton = document.getElementById(
+          "add-low-example-btn",
+        );
+        var toggleThemeButton = document.getElementById("toggle-theme-btn");
+        var toggleParserButton = document.getElementById("toggle-parser-btn");
+        var toggleNotesButton = document.getElementById("toggle-notes-btn");
+        var toggleAttributionButton = document.getElementById(
+          "toggle-attribution-btn",
+        );
+        var exportResultsButton = document.getElementById("export-results-btn");
+        var attributionBlock = document.getElementById("attribution-block");
+        var parserPanel = document.getElementById("paste-parser-panel");
+        var parserInput = document.getElementById("parser-input");
+        var parseInputButton = document.getElementById("parse-input-btn");
+        var applyParserButton = document.getElementById("apply-parser-btn");
+        var parserStatus = document.getElementById("parser-status");
+        var parserLengthResults = document.getElementById(
+          "parser-length-results",
+        );
+        var parserWidthResults = document.getElementById(
+          "parser-width-results",
+        );
+        var parserVoltageResults = document.getElementById(
+          "parser-voltage-results",
+        );
+        var parserPowerResults = document.getElementById(
+          "parser-power-results",
+        );
+        var parserEfficiencyResults = document.getElementById(
+          "parser-efficiency-results",
+        );
+        var exportPanel = document.getElementById("export-panel");
+        var exportOutput = document.getElementById("export-output");
+        var copyExportButton = document.getElementById("copy-export-btn");
+        var exportStatus = document.getElementById("export-status");
+        var calculatorCount = 0;
+        var lastParsedCandidates = {
+          lengths: [],
+          widths: [],
+          voltages: [],
+          powers: [],
+          efficiencies: [],
+        };
+        var selectedParserCandidateKeys = {
+          length: null,
+          width: null,
+          voltage: null,
+          power: null,
+          efficiency: null,
+        };
+        var notesVisible = false;
+        var THEME_STORAGE_KEY = "nomdetom-theme-mode";
+        var autoThemeMediaQuery = window.matchMedia
+          ? window.matchMedia("(prefers-color-scheme: dark)")
+          : null;
+        var themeMode = "auto";
+
+        function capitalizeWord(value) {
+          return value.charAt(0).toUpperCase() + value.slice(1);
+        }
+
+        function getStoredThemeMode() {
+          var stored = localStorage.getItem(THEME_STORAGE_KEY);
+          if (stored === "light" || stored === "dark" || stored === "auto") {
+            return stored;
+          }
+          return "auto";
+        }
+
+        function getResolvedTheme(mode) {
+          if (mode === "auto") {
+            return autoThemeMediaQuery && autoThemeMediaQuery.matches
+              ? "dark"
+              : "light";
+          }
+          return mode === "dark" ? "dark" : "light";
+        }
+
+        function getNextThemeMode(mode) {
+          if (mode === "light") {
+            return "dark";
+          }
+          if (mode === "dark") {
+            return "auto";
+          }
+          return "light";
+        }
+
+        function updateThemeButton(mode) {
+          toggleThemeButton.textContent = "Theme: " + capitalizeWord(mode);
+          toggleThemeButton.setAttribute(
+            "aria-label",
+            "Theme mode " + mode + ". Activate to switch mode.",
+          );
+        }
+
+        function applyThemeMode(mode, shouldPersist) {
+          themeMode =
+            mode === "light" || mode === "dark" || mode === "auto"
+              ? mode
+              : "auto";
+          var resolved = getResolvedTheme(themeMode);
+          document.documentElement.setAttribute("data-theme", resolved);
+          toggleThemeButton.setAttribute(
+            "aria-pressed",
+            themeMode === "dark" ? "true" : "false",
+          );
+          updateThemeButton(themeMode);
+
+          if (shouldPersist) {
+            localStorage.setItem(THEME_STORAGE_KEY, themeMode);
+          }
+        }
+
+        // Editable example presets: update these values to change example buttons.
+        var EXAMPLE_PRESETS = {
+          highEfficiencyPanel: {
+            length: 120,
+            width: 60,
+            claimedEfficiency: 24,
+            claimedOutput: 1.5,
+            claimedOutputUnit: "W",
+            label: "Example: High Efficiency",
+          },
+          lowEfficiencyPanel: {
+            length: 120,
+            width: 60,
+            claimedEfficiency: 8,
+            claimedOutput: 350,
+            claimedOutputUnit: "mW",
+            label: "Example: Low Efficiency",
+          },
+        };
+
+        function toNumber(value) {
+          var parsed = parseFloat(value);
+          return Number.isFinite(parsed) ? parsed : 0;
+        }
+
+        function toNonNegativeNumber(value) {
+          return Math.max(0, toNumber(value));
+        }
+
+        function normalizeLengthUnit(unit) {
+          var normalized = (unit || "").toLowerCase();
+          if (normalized === "mm" || normalized.indexOf("millimeter") === 0) {
+            return "mm";
+          }
+          if (normalized === "cm" || normalized.indexOf("centimeter") === 0) {
+            return "cm";
+          }
+          if (normalized === "m" || normalized.indexOf("meter") === 0) {
+            return "m";
+          }
+          if (
+            normalized === "in" ||
+            normalized.indexOf("inch") === 0 ||
+            normalized === '"'
+          ) {
+            return "in";
+          }
+          return "";
+        }
+
+        function lengthToMillimeters(value, unit) {
+          if (unit === "mm") {
+            return value;
+          }
+          if (unit === "cm") {
+            return value * 10;
+          }
+          if (unit === "m") {
+            return value * 1000;
+          }
+          if (unit === "in") {
+            return value * 25.4;
+          }
+          return value;
+        }
+
+        function normalizePowerUnit(unit) {
+          var normalized = (unit || "").toLowerCase();
+          if (normalized === "w") {
+            return "W";
+          }
+          if (normalized === "mw") {
+            return "mW";
+          }
+          if (normalized === "uw" || normalized === "μw") {
+            return "μW";
+          }
+          return "";
+        }
+
+        function makeLengthCandidate(value, unit, source) {
+          var mm = lengthToMillimeters(value, unit);
+          return {
+            key: formatNumber(mm, 3) + "|mm",
+            text:
+              formatNumber(mm, 3) +
+              " mm" +
+              (source ? " (from " + source + ")" : ""),
+            mm: mm,
+            sourceUnit: unit,
+          };
+        }
+
+        function makePowerCandidate(value, unit) {
+          return {
+            key: formatNumber(value, 4) + "|" + unit,
+            text: formatNumber(value, 4) + " " + unit,
+            value: value,
+            unit: unit,
+          };
+        }
+
+        function makeVoltageCandidate(value) {
+          return {
+            key: formatNumber(value, 3) + "|V",
+            text: formatNumber(value, 3) + " V",
+            value: value,
+          };
+        }
+
+        function makeEfficiencyCandidate(value) {
+          return {
+            key: formatNumber(value, 3) + "|%",
+            text: formatNumber(value, 3) + "%",
+            value: value,
+          };
+        }
+
+        function uniqueCandidates(candidates) {
+          var seen = {};
+          return candidates.filter(function (candidate) {
+            if (seen[candidate.key]) {
+              return false;
+            }
+            seen[candidate.key] = true;
+            return true;
+          });
+        }
+
+        function parseCandidates(rawText) {
+          var text = rawText || "";
+          var lengths = [];
+          var widths = [];
+          var voltages = [];
+          var powers = [];
+          var efficiencies = [];
+          var match;
+          var dimensionTripletRegex =
+            /(\d+(?:\.\d+)?)\s*\*\s*(\d+(?:\.\d+)?)\s*\*\s*(\d+(?:\.\d+)?)\s*(mm|millimeters?|cm|centimeters?|m|meters?|in|inch(?:es)?|")/gi;
+          var dimensionPairSharedUnitRegex =
+            /(\d+(?:\.\d+)?)\s*[*x×]\s*(\d+(?:\.\d+)?)\s*(mm|millimeters?|cm|centimeters?|m|meters?|in|inch(?:es)?|")/gi;
+          var dimensionPairUnitlessRegex =
+            /\b(\d+(?:\.\d+)?)\s*[*x×]\s*(\d+(?:\.\d+)?)\b/g;
+          var dimensionRegex =
+            /(\d+(?:\.\d+)?)\s*(mm|millimeters?|cm|centimeters?|m|meters?|in|inch(?:es)?|")\s*[*x×]\s*(\d+(?:\.\d+)?)\s*(mm|millimeters?|cm|centimeters?|m|meters?|in|inch(?:es)?|")/gi;
+          var lengthRegex =
+            /\b(?:length|long(?:er)?|l)\b\s*[:=]?\s*(\d+(?:\.\d+)?)\s*(mm|millimeters?|cm|centimeters?|m|meters?|in|inch(?:es)?|")/gi;
+          var widthRegex =
+            /\b(?:width|wide|w)\b\s*[:=]?\s*(\d+(?:\.\d+)?)\s*(mm|millimeters?|cm|centimeters?|m|meters?|in|inch(?:es)?|")/gi;
+          var powerKeywordRegex =
+            /\b(?:power|output|pmax|max(?:imum)?\s*power|rated)\b[^\d]{0,24}(\d+(?:\.\d+)?)\s*(w|mw|uw|μw)\b/gi;
+          var powerLooseRegex = /(\d+(?:\.\d+)?)\s*(w|mw|uw|μw)\b/gi;
+          var voltageRegex = /(\d+(?:\.\d+)?)\s*v\b/gi;
+          var efficiencyRegex = /\b(\d+(?:\.\d+)?)\s*%/g;
+
+          while ((match = dimensionTripletRegex.exec(text)) !== null) {
+            var t1 = toNumber(match[1]);
+            var t2 = toNumber(match[2]);
+            var tu = normalizeLengthUnit(match[4]);
+            if (t1 > 0 && tu) {
+              lengths.push(
+                makeLengthCandidate(t1, tu, formatNumber(t1, 3) + " " + tu),
+              );
+            }
+            if (t2 > 0 && tu) {
+              widths.push(
+                makeLengthCandidate(t2, tu, formatNumber(t2, 3) + " " + tu),
+              );
+            }
+          }
+
+          while ((match = dimensionRegex.exec(text)) !== null) {
+            var d1 = toNumber(match[1]);
+            var u1 = normalizeLengthUnit(match[2]);
+            var d2 = toNumber(match[3]);
+            var u2 = normalizeLengthUnit(match[4]);
+            if (d1 > 0 && u1) {
+              lengths.push(
+                makeLengthCandidate(d1, u1, formatNumber(d1, 3) + " " + u1),
+              );
+            }
+            if (d2 > 0 && u2) {
+              widths.push(
+                makeLengthCandidate(d2, u2, formatNumber(d2, 3) + " " + u2),
+              );
+            }
+          }
+
+          while ((match = dimensionPairSharedUnitRegex.exec(text)) !== null) {
+            var p1 = toNumber(match[1]);
+            var p2 = toNumber(match[2]);
+            var pu = normalizeLengthUnit(match[3]);
+            if (p1 > 0 && pu) {
+              lengths.push(
+                makeLengthCandidate(p1, pu, formatNumber(p1, 3) + " " + pu),
+              );
+            }
+            if (p2 > 0 && pu) {
+              widths.push(
+                makeLengthCandidate(p2, pu, formatNumber(p2, 3) + " " + pu),
+              );
+            }
+          }
+
+          while ((match = dimensionPairUnitlessRegex.exec(text)) !== null) {
+            var ul1 = toNumber(match[1]);
+            var ul2 = toNumber(match[2]);
+            var plausibleUnitlessPair =
+              ul1 >= 15 && ul1 <= 5000 && ul2 >= 15 && ul2 <= 5000;
+
+            if (!plausibleUnitlessPair) {
+              continue;
+            }
+
+            lengths.push(
+              makeLengthCandidate(
+                ul1,
+                "mm",
+                formatNumber(ul1, 3) + "*" + formatNumber(ul2, 3) + " (assumed mm)",
+              ),
+            );
+            widths.push(
+              makeLengthCandidate(
+                ul2,
+                "mm",
+                formatNumber(ul1, 3) + "*" + formatNumber(ul2, 3) + " (assumed mm)",
+              ),
+            );
+          }
+
+          while ((match = lengthRegex.exec(text)) !== null) {
+            var lv = toNumber(match[1]);
+            var lu = normalizeLengthUnit(match[2]);
+            if (lv > 0 && lu) {
+              lengths.push(
+                makeLengthCandidate(lv, lu, formatNumber(lv, 3) + " " + lu),
+              );
+            }
+          }
+
+          while ((match = widthRegex.exec(text)) !== null) {
+            var wv = toNumber(match[1]);
+            var wu = normalizeLengthUnit(match[2]);
+            if (wv > 0 && wu) {
+              widths.push(
+                makeLengthCandidate(wv, wu, formatNumber(wv, 3) + " " + wu),
+              );
+            }
+          }
+
+          while ((match = powerKeywordRegex.exec(text)) !== null) {
+            var pv = toNumber(match[1]);
+            var pu = normalizePowerUnit(match[2]);
+            if (pv > 0 && pu) {
+              powers.push(makePowerCandidate(pv, pu));
+            }
+          }
+
+          if (powers.length === 0) {
+            while ((match = powerLooseRegex.exec(text)) !== null) {
+              var pvl = toNumber(match[1]);
+              var pul = normalizePowerUnit(match[2]);
+              if (pvl > 0 && pul) {
+                powers.push(makePowerCandidate(pvl, pul));
+              }
+            }
+          }
+
+          while ((match = voltageRegex.exec(text)) !== null) {
+            var vv = toNumber(match[1]);
+            if (vv > 0 && vv <= 200) {
+              voltages.push(makeVoltageCandidate(vv));
+            }
+          }
+
+          while ((match = efficiencyRegex.exec(text)) !== null) {
+            var ev = toNumber(match[1]);
+            if (ev > 0 && ev <= 100) {
+              efficiencies.push(makeEfficiencyCandidate(ev));
+            }
+          }
+
+          return {
+            lengths: uniqueCandidates(lengths),
+            widths: uniqueCandidates(widths),
+            voltages: uniqueCandidates(voltages),
+            powers: uniqueCandidates(powers),
+            efficiencies: uniqueCandidates(efficiencies),
+          };
+        }
+
+        function pickCandidateByKey(candidates, key) {
+          if (!candidates || candidates.length === 0 || !key) {
+            return null;
+          }
+          return (
+            candidates.find(function (candidate) {
+              return candidate.key === key;
+            }) || null
+          );
+        }
+
+        function ensureSelectedParserCandidates() {
+          selectedParserCandidateKeys.length = pickCandidateByKey(
+            lastParsedCandidates.lengths,
+            selectedParserCandidateKeys.length,
+          )
+            ? selectedParserCandidateKeys.length
+            : lastParsedCandidates.lengths[0]
+              ? lastParsedCandidates.lengths[0].key
+              : null;
+
+          selectedParserCandidateKeys.width = pickCandidateByKey(
+            lastParsedCandidates.widths,
+            selectedParserCandidateKeys.width,
+          )
+            ? selectedParserCandidateKeys.width
+            : lastParsedCandidates.widths[0]
+              ? lastParsedCandidates.widths[0].key
+              : null;
+
+          selectedParserCandidateKeys.voltage = pickCandidateByKey(
+            lastParsedCandidates.voltages,
+            selectedParserCandidateKeys.voltage,
+          )
+            ? selectedParserCandidateKeys.voltage
+            : lastParsedCandidates.voltages[0]
+              ? lastParsedCandidates.voltages[0].key
+              : null;
+
+          selectedParserCandidateKeys.power = pickCandidateByKey(
+            lastParsedCandidates.powers,
+            selectedParserCandidateKeys.power,
+          )
+            ? selectedParserCandidateKeys.power
+            : lastParsedCandidates.powers[0]
+              ? lastParsedCandidates.powers[0].key
+              : null;
+
+          selectedParserCandidateKeys.efficiency = pickCandidateByKey(
+            lastParsedCandidates.efficiencies,
+            selectedParserCandidateKeys.efficiency,
+          )
+            ? selectedParserCandidateKeys.efficiency
+            : lastParsedCandidates.efficiencies[0]
+              ? lastParsedCandidates.efficiencies[0].key
+              : null;
+        }
+
+        function renderCandidates(container, candidates, selectionKey) {
+          container.innerHTML = "";
+          if (!candidates || candidates.length === 0) {
+            container.innerHTML =
+              '<span class="parser-empty">No matches</span>';
+            return;
+          }
+
+          candidates.slice(0, 8).forEach(function (candidate) {
+            var chip = document.createElement("button");
+            var isSelected =
+              selectedParserCandidateKeys[selectionKey] === candidate.key;
+            chip.className = "parser-chip";
+            chip.type = "button";
+            chip.textContent = candidate.text;
+            chip.setAttribute("aria-pressed", isSelected ? "true" : "false");
+            chip.addEventListener("click", function () {
+              selectedParserCandidateKeys[selectionKey] = candidate.key;
+              renderAllParserCandidates();
+            });
+            container.appendChild(chip);
+          });
+        }
+
+        function renderAllParserCandidates() {
+          renderCandidates(
+            parserLengthResults,
+            lastParsedCandidates.lengths,
+            "length",
+          );
+          renderCandidates(
+            parserWidthResults,
+            lastParsedCandidates.widths,
+            "width",
+          );
+          renderCandidates(
+            parserVoltageResults,
+            lastParsedCandidates.voltages,
+            "voltage",
+          );
+          renderCandidates(
+            parserPowerResults,
+            lastParsedCandidates.powers,
+            "power",
+          );
+          renderCandidates(
+            parserEfficiencyResults,
+            lastParsedCandidates.efficiencies,
+            "efficiency",
+          );
+        }
+
+        function runParser() {
+          var parsed = parseCandidates(parserInput.value);
+          lastParsedCandidates = parsed;
+          ensureSelectedParserCandidates();
+          renderAllParserCandidates();
+          applyParserButton.disabled = false;
+          if (
+            parsed.lengths.length === 0 &&
+            parsed.widths.length === 0 &&
+            parsed.voltages.length === 0 &&
+            parsed.powers.length === 0 &&
+            parsed.efficiencies.length === 0
+          ) {
+            parserStatus.textContent =
+              "No candidates found. Apply will write 0 to parser-driven fields.";
+          } else {
+            parserStatus.textContent =
+              "Click a candidate chip to select values, then apply to newest calculator.";
+          }
+        }
+
+        function getNewestCalculatorCard() {
+          var cards = calculatorGrid.querySelectorAll(".calculator-card");
+          if (cards.length === 0) {
+            return null;
+          }
+          return cards[cards.length - 1];
+        }
+
+        function pickPreferredLength(candidates) {
+          if (!candidates || candidates.length === 0) {
+            return null;
+          }
+
+          var metric = candidates.find(function (candidate) {
+            return candidate.sourceUnit === "mm";
+          });
+          return metric || candidates[0];
+        }
+
+        function applyParserToNewestCalculator() {
+          var card = getNewestCalculatorCard();
+          if (!card) {
+            parserStatus.textContent =
+              "No calculator available to apply values.";
+            return;
+          }
+
+          if (
+            !lastParsedCandidates ||
+            (lastParsedCandidates.lengths.length === 0 &&
+              lastParsedCandidates.widths.length === 0 &&
+              lastParsedCandidates.voltages.length === 0 &&
+              lastParsedCandidates.powers.length === 0 &&
+              lastParsedCandidates.efficiencies.length === 0)
+          ) {
+            runParser();
+          }
+
+          var chosenLength =
+            pickCandidateByKey(
+              lastParsedCandidates.lengths,
+              selectedParserCandidateKeys.length,
+            ) || pickPreferredLength(lastParsedCandidates.lengths);
+          var chosenWidth =
+            pickCandidateByKey(
+              lastParsedCandidates.widths,
+              selectedParserCandidateKeys.width,
+            ) || pickPreferredLength(lastParsedCandidates.widths);
+          var chosenVoltage =
+            pickCandidateByKey(
+              lastParsedCandidates.voltages,
+              selectedParserCandidateKeys.voltage,
+            ) || lastParsedCandidates.voltages[0] || null;
+          var chosenPower =
+            pickCandidateByKey(
+              lastParsedCandidates.powers,
+              selectedParserCandidateKeys.power,
+            ) || lastParsedCandidates.powers[0] || null;
+          var chosenEfficiency =
+            pickCandidateByKey(
+              lastParsedCandidates.efficiencies,
+              selectedParserCandidateKeys.efficiency,
+            ) || lastParsedCandidates.efficiencies[0] || null;
+
+          card.querySelector(".input-length").value = chosenLength
+            ? String(Number(chosenLength.mm.toFixed(3)))
+            : "0";
+          card.querySelector(".input-width").value = chosenWidth
+            ? String(Number(chosenWidth.mm.toFixed(3)))
+            : "0";
+          card.querySelector(".input-voltage").value = chosenVoltage
+            ? String(Number(chosenVoltage.value.toFixed(3)))
+            : "0";
+          if (chosenPower) {
+            var outputInput = card.querySelector(".input-claimed-output");
+            var outputUnit = card.querySelector(".input-claimed-output-unit");
+            outputInput.value = String(
+              Number(chosenPower.value.toPrecision(6)),
+            );
+            outputUnit.value =
+              chosenPower.unit === "μW" ? "uW" : chosenPower.unit;
+          } else {
+            card.querySelector(".input-claimed-output").value = "0";
+            card.querySelector(".input-claimed-output-unit").value = "W";
+          }
+          card.querySelector(".input-claimed-efficiency").value = chosenEfficiency
+            ? String(Number(chosenEfficiency.value.toFixed(3)))
+            : "0";
+
+          [
+            ".input-length",
+            ".input-width",
+            ".input-voltage",
+            ".input-claimed-efficiency",
+            ".input-claimed-output",
+            ".input-claimed-output-unit",
+          ].forEach(function (selector) {
+            var field = card.querySelector(selector);
+            field.dispatchEvent(new Event("input", { bubbles: true }));
+            field.dispatchEvent(new Event("change", { bubbles: true }));
+          });
+
+          parserStatus.textContent =
+            "Applied parsed values to newest calculator.";
+        }
+
+        function setNotesVisibility(visible) {
+          notesVisible = visible;
+          var freeTextFields =
+            calculatorGrid.querySelectorAll(".free-text-field");
+          freeTextFields.forEach(function (field) {
+            if (visible) {
+              field.removeAttribute("hidden");
+            } else {
+              field.setAttribute("hidden", "hidden");
+            }
+          });
+
+          toggleNotesButton.textContent = visible
+            ? "Hide free text on calculators"
+            : "Show free text on calculators";
+          toggleNotesButton.setAttribute(
+            "aria-expanded",
+            visible ? "true" : "false",
+          );
+        }
+
+        function escapeMarkdownCell(value) {
+          return String(value || "")
+            .replace(/\|/g, "\\|")
+            .replace(/\r?\n/g, " ")
+            .trim();
+        }
+
+        function repeatChar(char, count) {
+          return new Array(count + 1).join(char);
+        }
+
+        function padCell(value, width, align) {
+          if (align === "right") {
+            return value.padStart(width, " ");
+          }
+          return value.padEnd(width, " ");
+        }
+
+        function buildDividerCell(width, align) {
+          var safeWidth = Math.max(3, width);
+          if (align === "right") {
+            return repeatChar("-", safeWidth - 1) + ":";
+          }
+          return repeatChar("-", safeWidth);
+        }
+
+        function buildMarkdownTableFromCells(headers, rows, alignments) {
+          var widths = headers.map(function (header, index) {
+            var dataWidth = rows.reduce(function (maxWidth, row) {
+              return Math.max(maxWidth, row[index].length);
+            }, 0);
+            return Math.max(header.length, dataWidth);
+          });
+
+          var headerLine =
+            "| " +
+            headers
+              .map(function (header, index) {
+                return padCell(header, widths[index], alignments[index]);
+              })
+              .join(" | ") +
+            " |";
+
+          var dividerLine =
+            "| " +
+            widths
+              .map(function (width, index) {
+                return buildDividerCell(width, alignments[index]);
+              })
+              .join(" | ") +
+            " |";
+
+          var bodyLines = rows.map(function (row) {
+            return (
+              "| " +
+              row
+                .map(function (cell, index) {
+                  return padCell(cell, widths[index], alignments[index]);
+                })
+                .join(" | ") +
+              " |"
+            );
+          });
+
+          return [headerLine, dividerLine].concat(bodyLines).join("\n");
+        }
+
+        function buildMarkdownTable() {
+          var cards = Array.prototype.slice.call(
+            calculatorGrid.querySelectorAll(".calculator-card"),
+          );
+          var headers = [
+            "Calculator",
+            "Free text",
+            "Length (mm)",
+            "Width (mm)",
+            "Area (mm^2)",
+            "Claimed efficiency (%)",
+            "Claimed output",
+            "Expected efficiency (%)",
+          ];
+          var alignments = [
+            "left",
+            "left",
+            "right",
+            "right",
+            "right",
+            "right",
+            "left",
+            "right",
+          ];
+          var rows = cards.map(function (card, index) {
+            var length = toNonNegativeNumber(
+              card.querySelector(".input-length").value,
+            );
+            var width = toNonNegativeNumber(
+              card.querySelector(".input-width").value,
+            );
+            var area = length * width;
+            var claimedEfficiency = toNonNegativeNumber(
+              card.querySelector(".input-claimed-efficiency").value,
+            );
+            var claimedOutput = toNonNegativeNumber(
+              card.querySelector(".input-claimed-output").value,
+            );
+            var claimedOutputUnit = card.querySelector(
+              ".input-claimed-output-unit",
+            ).value;
+            var claimedOutputWatts = toWatts(claimedOutput, claimedOutputUnit);
+            var expectedEfficiency =
+              area > 0
+                ? (claimedOutputWatts / ((area / 1000000) * 1000)) * 100
+                : 0;
+            var freeTextValue = card.querySelector(".input-free-text").value;
+
+            return [
+              escapeMarkdownCell("Calculator " + (index + 1)),
+              escapeMarkdownCell(freeTextValue),
+              escapeMarkdownCell(formatNumber(length, 3)),
+              escapeMarkdownCell(formatNumber(width, 3)),
+              escapeMarkdownCell(formatNumber(area, 2)),
+              escapeMarkdownCell(formatNumber(claimedEfficiency, 3)),
+              escapeMarkdownCell(
+                formatNumber(claimedOutput, 4) + " " + claimedOutputUnit,
+              ),
+              escapeMarkdownCell(formatNumber(expectedEfficiency, 2)),
+            ];
+          });
+
+          return buildMarkdownTableFromCells(headers, rows, alignments);
+        }
+
+        function formatPowerText(valueWatts) {
+          var power = formatPower(valueWatts);
+          return power.number + " " + power.unit;
+        }
+
+        function formatCurrentText(amps) {
+          var current = formatCurrent(amps);
+          return current.number + " " + current.unit;
+        }
+
+        function collectCalculatorMetrics(card) {
+          var length = toNonNegativeNumber(
+            card.querySelector(".input-length").value,
+          );
+          var width = toNonNegativeNumber(card.querySelector(".input-width").value);
+          var voltageRaw = card.querySelector(".input-voltage").value;
+          var voltage =
+            voltageRaw !== "" ? toNonNegativeNumber(voltageRaw) : 0;
+          var claimedEfficiency = toNonNegativeNumber(
+            card.querySelector(".input-claimed-efficiency").value,
+          );
+          var claimedOutput = toNonNegativeNumber(
+            card.querySelector(".input-claimed-output").value,
+          );
+          var claimedOutputUnit = card.querySelector(
+            ".input-claimed-output-unit",
+          ).value;
+          var claimedOutputWatts = toWatts(claimedOutput, claimedOutputUnit);
+          var freeTextValue = card.querySelector(".input-free-text").value;
+
+          var area = length * width;
+          var areaSquareMeters = area / 1000000;
+          var incidentPowerAtStc = areaSquareMeters * 1000;
+          var idealOutputFromEfficiency = incidentPowerAtStc * (claimedEfficiency / 100);
+          var adjustedOutputFromEfficiency = idealOutputFromEfficiency * 0.8;
+          var expectedEfficiencyFromOutput =
+            incidentPowerAtStc > 0
+              ? (claimedOutputWatts / incidentPowerAtStc) * 100
+              : 0;
+          var adjustedOutputFromClaimedOutput = claimedOutputWatts * 0.8;
+
+          var idealCurrentFromEfficiency =
+            voltage > 0 ? formatCurrentText(idealOutputFromEfficiency / voltage) : "N/A";
+          var idealCurrentFromClaimedOutput =
+            voltage > 0 ? formatCurrentText(claimedOutputWatts / voltage) : "N/A";
+
+          return {
+            label: card.querySelector(".calculator-label").textContent,
+            freeText: freeTextValue,
+            length: length,
+            width: width,
+            area: area,
+            voltage: voltage,
+            claimedEfficiency: claimedEfficiency,
+            claimedOutput: claimedOutput,
+            claimedOutputUnit: claimedOutputUnit,
+            claimedOutputWatts: claimedOutputWatts,
+            idealOutputFromEfficiency: idealOutputFromEfficiency,
+            idealCurrentFromEfficiency: idealCurrentFromEfficiency,
+            adjustedOutputFromEfficiency: adjustedOutputFromEfficiency,
+            expectedEfficiencyFromOutput: expectedEfficiencyFromOutput,
+            idealCurrentFromClaimedOutput: idealCurrentFromClaimedOutput,
+            adjustedOutputFromClaimedOutput: adjustedOutputFromClaimedOutput,
+            stc10: incidentPowerAtStc * 0.1,
+            stc15: incidentPowerAtStc * 0.15,
+            stc20: incidentPowerAtStc * 0.2,
+          };
+        }
+
+        function buildSingleCalculatorMarkdownTable(card) {
+          var metrics = collectCalculatorMetrics(card);
+          var contextRows = [
+            ["Calculator", escapeMarkdownCell(metrics.label)],
+          ];
+
+          if (metrics.freeText) {
+            contextRows.push([
+              "Free text",
+              escapeMarkdownCell(metrics.freeText),
+            ]);
+          }
+
+          contextRows.push(
+            ["Length (mm)", escapeMarkdownCell(formatNumber(metrics.length, 3))],
+            ["Width (mm)", escapeMarkdownCell(formatNumber(metrics.width, 3))],
+            [
+              "Voltage (V)",
+              escapeMarkdownCell(formatNumber(metrics.voltage, 3)),
+            ],
+            [
+              "Claimed efficiency (%)",
+              escapeMarkdownCell(formatNumber(metrics.claimedEfficiency, 3)),
+            ],
+            [
+              "Claimed output",
+              escapeMarkdownCell(
+                formatNumber(metrics.claimedOutput, 4) +
+                  " " +
+                  metrics.claimedOutputUnit,
+              ),
+            ],
+          );
+
+          var contextTable = buildMarkdownTableFromCells(
+            ["Field", "Value"],
+            contextRows,
+            ["left", "left"],
+          );
+
+          var outputRows = [
+            ["Area (mm^2)", escapeMarkdownCell(formatNumber(metrics.area, 2))],
+          ];
+
+          if (metrics.claimedEfficiency > 0) {
+            outputRows.push(
+              [
+                "From efficiency: ideal output",
+                escapeMarkdownCell(formatPowerText(metrics.idealOutputFromEfficiency)),
+              ],
+              [
+                "From efficiency: ideal current",
+                escapeMarkdownCell(metrics.idealCurrentFromEfficiency),
+              ],
+              [
+                "From efficiency: adjusted output (80%)",
+                escapeMarkdownCell(
+                  formatPowerText(metrics.adjustedOutputFromEfficiency),
+                ),
+              ],
+            );
+          }
+
+          if (metrics.claimedOutputWatts > 0) {
+            outputRows.push(
+              [
+                "From output: expected efficiency (%)",
+                escapeMarkdownCell(
+                  formatNumber(metrics.expectedEfficiencyFromOutput, 2),
+                ),
+              ],
+              [
+                "From output: ideal current",
+                escapeMarkdownCell(metrics.idealCurrentFromClaimedOutput),
+              ],
+              [
+                "From output: adjusted output (80%)",
+                escapeMarkdownCell(
+                  formatPowerText(metrics.adjustedOutputFromClaimedOutput),
+                ),
+              ],
+            );
+          }
+
+          var outputTable = buildMarkdownTableFromCells(
+            ["Output", "Value"],
+            outputRows,
+            ["left", "left"],
+          );
+
+          var stcTable = buildMarkdownTableFromCells(
+            ["Output", "Value"],
+            [
+              [
+                "STC expected output (10%)",
+                escapeMarkdownCell(formatPowerText(metrics.stc10)),
+              ],
+              [
+                "STC expected output (15%)",
+                escapeMarkdownCell(formatPowerText(metrics.stc15)),
+              ],
+              [
+                "STC expected output (20%)",
+                escapeMarkdownCell(formatPowerText(metrics.stc20)),
+              ],
+            ],
+            ["left", "left"],
+          );
+
+          return [
+            contextTable,
+            "",
+            outputTable,
+            "",
+            "Based on the panel area:",
+            "",
+            stcTable,
+          ].join("\n");
+        }
+
+        function showExporterWithMarkdown(markdown, statusText) {
+          exportOutput.value = markdown;
+          exportPanel.removeAttribute("hidden");
+          exportResultsButton.textContent = "Hide exporter";
+          exportStatus.textContent = statusText;
+        }
+
+        function exportSingleCalculator(card) {
+          var markdown = buildSingleCalculatorMarkdownTable(card);
+          var cardLabel = card.querySelector(".calculator-label").textContent;
+          showExporterWithMarkdown(
+            markdown,
+            "Markdown exported from " + cardLabel + " with all outputs.",
+          );
+        }
+
+        function exportMarkdownTable() {
+          var markdown = buildMarkdownTable();
+          showExporterWithMarkdown(markdown, "Markdown table generated below.");
+        }
+
+        function toggleExportPanel() {
+          var isHidden = exportPanel.hasAttribute("hidden");
+          if (isHidden) {
+            exportMarkdownTable();
+          } else {
+            exportPanel.setAttribute("hidden", "hidden");
+            exportResultsButton.textContent = "Export markdown table";
+            exportStatus.textContent = "";
+          }
+        }
+
+        function copyExportedMarkdown() {
+          var text = exportOutput.value;
+          if (!text) {
+            exportStatus.textContent = "Nothing to copy yet.";
+            return;
+          }
+
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard
+              .writeText(text)
+              .then(function () {
+                exportStatus.textContent = "Markdown copied to clipboard.";
+              })
+              .catch(function () {
+                exportStatus.textContent =
+                  "Copy failed. You can still copy from the text box.";
+              });
+            return;
+          }
+
+          exportOutput.focus();
+          exportOutput.select();
+          exportStatus.textContent =
+            "Clipboard API unavailable. Copy from the text box.";
+        }
+
+        function formatNumber(value, maximumFractionDigits) {
+          return new Intl.NumberFormat("en-US", {
+            maximumFractionDigits: maximumFractionDigits,
+            minimumFractionDigits: 0,
+          }).format(value);
+        }
+
+        function formatPower(valueWatts) {
+          var absoluteValue = Math.abs(valueWatts);
+
+          if (absoluteValue >= 1) {
+            return { number: formatNumber(valueWatts, 3), unit: "W" };
+          }
+
+          if (absoluteValue >= 0.001) {
+            return { number: formatNumber(valueWatts * 1000, 3), unit: "mW" };
+          }
+
+          return { number: formatNumber(valueWatts * 1000000, 3), unit: "μW" };
+        }
+
+        function formatCurrent(amps) {
+          var abs = Math.abs(amps);
+          if (abs >= 1) {
+            return { number: formatNumber(amps, 3), unit: "A" };
+          }
+          return { number: formatNumber(amps * 1000, 3), unit: "mA" };
+        }
+
+        function setCurrentOutput(row, valueEl, voltageV, powerW) {
+          if (voltageV > 0) {
+            var c = formatCurrent(powerW / voltageV);
+            valueEl.innerHTML =
+              '<span class="result-value-number">' +
+              c.number +
+              '</span><span class="result-value-unit">' +
+              c.unit +
+              "</span>";
+            row.style.display = "";
+          } else {
+            row.style.display = "none";
+          }
+        }
+
+        function setPowerOutput(element, valueWatts) {
+          var power = formatPower(valueWatts);
+          element.innerHTML =
+            '<span class="result-value-number">' +
+            power.number +
+            '</span><span class="result-value-unit">' +
+            power.unit +
+            "</span>";
+        }
+
+        function toWatts(value, unit) {
+          if (unit === "mW") {
+            return value / 1000;
+          }
+
+          if (unit === "uW") {
+            return value / 1000000;
+          }
+
+          return value;
+        }
+
+        function initCalculator(card, number, customLabel) {
+          card.querySelector(".calculator-label").textContent =
+            customLabel || "Calculator " + number;
+          var exportCardButton = card.querySelector(".export-card-btn");
+          if (exportCardButton) {
+            exportCardButton.addEventListener("click", function () {
+              exportSingleCalculator(card);
+            });
+          }
+
+          var fields = {
+            length: card.querySelector(".input-length"),
+            width: card.querySelector(".input-width"),
+            voltage: card.querySelector(".input-voltage"),
+            claimedEfficiency: card.querySelector(".input-claimed-efficiency"),
+            claimedOutput: card.querySelector(".input-claimed-output"),
+            claimedOutputUnit: card.querySelector(".input-claimed-output-unit"),
+          };
+
+          var outputs = {
+            area: card.querySelector(".output-area"),
+            idealOutputFromEfficiency: card.querySelector(
+              ".output-ideal-efficiency",
+            ),
+            currentRow: card.querySelector(".output-current-row"),
+            idealCurrentFromEfficiency: card.querySelector(
+              ".output-ideal-current",
+            ),
+            adjustedOutputFromEfficiency: card.querySelector(
+              ".output-adjusted-efficiency",
+            ),
+            expectedEfficiencyFromOutput: card.querySelector(
+              ".output-expected-efficiency",
+            ),
+            currentOutputRow: card.querySelector(".output-current-output-row"),
+            idealCurrentFromClaimedOutput: card.querySelector(
+              ".output-ideal-current-output",
+            ),
+            adjustedOutputFromClaimedOutput: card.querySelector(
+              ".output-adjusted-output",
+            ),
+            stc10: card.querySelector(".output-stc-10"),
+            stc15: card.querySelector(".output-stc-15"),
+            stc20: card.querySelector(".output-stc-20"),
+          };
+
+          function calculate() {
+            var length = toNonNegativeNumber(fields.length.value);
+            var width = toNonNegativeNumber(fields.width.value);
+            var voltage =
+              fields.voltage.value !== ""
+                ? toNonNegativeNumber(fields.voltage.value)
+                : 0;
+            var claimedEfficiency = toNonNegativeNumber(
+              fields.claimedEfficiency.value,
+            );
+            var claimedOutput = toNonNegativeNumber(fields.claimedOutput.value);
+            var claimedOutputUnit = fields.claimedOutputUnit.value;
+            var claimedOutputWatts = toWatts(claimedOutput, claimedOutputUnit);
+
+            var area = length * width;
+            var areaSquareMeters = area / 1000000;
+            var incidentPowerAtStc = areaSquareMeters * 1000;
+            var idealOutputFromEfficiency =
+              incidentPowerAtStc * (claimedEfficiency / 100);
+            var adjustedOutputFromEfficiency = idealOutputFromEfficiency * 0.8;
+            var expectedEfficiencyFromOutput =
+              incidentPowerAtStc > 0
+                ? (claimedOutputWatts / incidentPowerAtStc) * 100
+                : 0;
+            var adjustedOutputFromClaimedOutput = claimedOutputWatts * 0.8;
+
+            outputs.area.textContent = formatNumber(area, 2) + " mm²";
+            setPowerOutput(
+              outputs.idealOutputFromEfficiency,
+              idealOutputFromEfficiency,
+            );
+            setCurrentOutput(
+              outputs.currentRow,
+              outputs.idealCurrentFromEfficiency,
+              voltage,
+              idealOutputFromEfficiency,
+            );
+            setPowerOutput(
+              outputs.adjustedOutputFromEfficiency,
+              adjustedOutputFromEfficiency,
+            );
+            outputs.expectedEfficiencyFromOutput.textContent =
+              formatNumber(expectedEfficiencyFromOutput, 2) + "%";
+            setCurrentOutput(
+              outputs.currentOutputRow,
+              outputs.idealCurrentFromClaimedOutput,
+              voltage,
+              claimedOutputWatts,
+            );
+            setPowerOutput(
+              outputs.adjustedOutputFromClaimedOutput,
+              adjustedOutputFromClaimedOutput,
+            );
+            setPowerOutput(outputs.stc10, incidentPowerAtStc * 0.1);
+            setPowerOutput(outputs.stc15, incidentPowerAtStc * 0.15);
+            setPowerOutput(outputs.stc20, incidentPowerAtStc * 0.2);
+          }
+
+          Object.keys(fields).forEach(function (key) {
+            fields[key].addEventListener("input", calculate);
+            fields[key].addEventListener("change", calculate);
+          });
+
+          calculate();
+        }
+
+        function applyPreset(card, preset) {
+          if (!preset) {
+            return;
+          }
+
+          card.querySelector(".input-length").value = preset.length;
+          card.querySelector(".input-width").value = preset.width;
+          card.querySelector(".input-claimed-efficiency").value =
+            preset.claimedEfficiency;
+          card.querySelector(".input-claimed-output").value =
+            preset.claimedOutput;
+          card.querySelector(".input-claimed-output-unit").value =
+            preset.claimedOutputUnit;
+        }
+
+        function addCalculator(preset) {
+          var card =
+            calculatorTemplate.content.firstElementChild.cloneNode(true);
+          calculatorCount += 1;
+          calculatorGrid.insertBefore(card, addCalculatorButton);
+          calculatorGrid.appendChild(addCalculatorButton);
+          applyPreset(card, preset);
+          initCalculator(card, calculatorCount, preset && preset.label);
+          var freeTextField = card.querySelector(".free-text-field");
+          if (notesVisible) {
+            freeTextField.removeAttribute("hidden");
+          } else {
+            freeTextField.setAttribute("hidden", "hidden");
+          }
+        }
+
+        addCalculatorButton.addEventListener("click", function () {
+          addCalculator();
+        });
+
+        toggleParserButton.addEventListener("click", function () {
+          var shouldShow = parserPanel.hasAttribute("hidden");
+          if (shouldShow) {
+            parserPanel.removeAttribute("hidden");
+            toggleParserButton.textContent = "Hide regex parser";
+            toggleParserButton.setAttribute("aria-expanded", "true");
+            parserInput.focus();
+          } else {
+            parserPanel.setAttribute("hidden", "hidden");
+            toggleParserButton.textContent = "Show regex parser";
+            toggleParserButton.setAttribute("aria-expanded", "false");
+          }
+        });
+
+        parseInputButton.addEventListener("click", runParser);
+        parserInput.addEventListener("change", runParser);
+        applyParserButton.addEventListener(
+          "click",
+          applyParserToNewestCalculator,
+        );
+        toggleNotesButton.addEventListener("click", function () {
+          setNotesVisibility(!notesVisible);
+        });
+        exportResultsButton.addEventListener("click", toggleExportPanel);
+        copyExportButton.addEventListener("click", copyExportedMarkdown);
+
+        addHighExampleButton.addEventListener("click", function () {
+          addCalculator(EXAMPLE_PRESETS.highEfficiencyPanel);
+        });
+        addLowExampleButton.addEventListener("click", function () {
+          addCalculator(EXAMPLE_PRESETS.lowEfficiencyPanel);
+        });
+
+        toggleThemeButton.addEventListener("click", function () {
+          applyThemeMode(getNextThemeMode(themeMode), true);
+        });
+
+        if (autoThemeMediaQuery) {
+          if (autoThemeMediaQuery.addEventListener) {
+            autoThemeMediaQuery.addEventListener("change", function () {
+              if (themeMode === "auto") {
+                applyThemeMode("auto", false);
+              }
+            });
+          } else if (autoThemeMediaQuery.addListener) {
+            autoThemeMediaQuery.addListener(function () {
+              if (themeMode === "auto") {
+                applyThemeMode("auto", false);
+              }
+            });
+          }
+        }
+
+        toggleAttributionButton.addEventListener("click", function () {
+          var isHidden = attributionBlock.hasAttribute("hidden");
+          if (isHidden) {
+            attributionBlock.removeAttribute("hidden");
+            toggleAttributionButton.textContent = "Hide attribution";
+            toggleAttributionButton.setAttribute("aria-expanded", "true");
+          } else {
+            attributionBlock.setAttribute("hidden", "hidden");
+            toggleAttributionButton.textContent = "Show attribution";
+            toggleAttributionButton.setAttribute("aria-expanded", "false");
+          }
+        });
+
+        addCalculator();
+        applyThemeMode(getStoredThemeMode(), false);
+
+        // Hide "save locally" tip when already running locally
+        var loc = window.location;
+        var isLocal =
+          loc.protocol === "file:" ||
+          loc.hostname === "localhost" ||
+          loc.hostname === "127.0.0.1" ||
+          loc.hostname === "::1";
+        if (isLocal) {
+          var hostedNote = document.getElementById("hosted-note");
+          if (hostedNote) {
+            hostedNote.hidden = true;
+          }
+        }
+
+        setNotesVisibility(false);
+        exportPanel.setAttribute("hidden", "hidden");
+        exportResultsButton.textContent = "Export markdown table";
+      })();
+    </script>
+  </body>
+</html>

@@ -9,7 +9,7 @@ const fs = require('fs');
 const path = require('path');
 const assert = require('assert');
 
-const htmlPath = path.join(__dirname, '..', 'lora-iq-viewer.html');
+const htmlPath = path.join(__dirname, '..', 'radio', 'lora-iq-viewer.html');
 const html = fs.readFileSync(htmlPath, 'utf8');
 const match = html.match(/\/\/ BEGIN DSP([\s\S]*?)\/\/ END DSP/);
 if (!match) throw new Error('DSP block not found');

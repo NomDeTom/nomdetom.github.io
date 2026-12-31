@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Rewrites the "Last updated" footer date in the HTML files given as
- * arguments (or every root-level .html file when called with none).
+ * arguments (or every tracked .html file when called with none).
  *
  * The date comes from the most recent commit that changed something in the
  * page other than the footer itself, so a page only re-dates when the page
@@ -10,7 +10,7 @@
  *
  * Usage: node scripts/update-last-updated.mjs [file.html ...]
  */
-import { readFileSync, writeFileSync, readdirSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 
 const MONTHS = ["January", "February", "March", "April", "May", "June",
@@ -19,9 +19,9 @@ const MONTHS = ["January", "February", "March", "April", "May", "June",
 const FOOTER_RE =
   /(<footer class="page-footer">\s*Last updated:\s*<time datetime=")(\d{4}-\d{2}-\d{2})(">)([^<]*)(<\/time>)/;
 
-/** A changed line that is only the footer block, its styling, the keywords, or the app manifest and bar colour. */
+/** A changed line that is only the footer block, its styling, the keywords, or links to shared site files. */
 const FOOTER_LINE_RE =
-  /(page-footer|Last updated:|<time datetime=|<\/time>|<\/?footer|class="keywords"|^"[\w-]+\.html": "|rel="manifest"|name="theme-color")/;
+  /(page-footer|Last updated:|<time datetime=|<\/time>|<\/?footer|class="keywords"|^"[\w/-]+\.html": "|rel="(manifest|icon|apple-touch-icon)"|name="theme-color")/;
 
 function git(args) {
   return execFileSync("git", args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
@@ -32,38 +32,43 @@ function prettyDate(iso) {
   return `${parseInt(d, 10)} ${MONTHS[parseInt(m, 10) - 1]} ${y}`;
 }
 
-/** True when this commit's changes to `file` are footer bookkeeping only. */
-function isFooterOnlyCommit(sha, file) {
+/** True when this commit's changes to a file are bookkeeping only. Moving it counts as that. */
+function isFooterOnlyCommit(sha, paths) {
   let diff;
   try {
-    diff = git(["show", "--format=", "--unified=0", sha, "--", file]);
+    diff = git(["show", "-M", "--format=", "--unified=0", sha, "--", ...paths]);
   } catch {
     return false;
   }
+  const moved = paths.length > 1;
+  if (moved && /^similarity index 100%$/m.test(diff)) return true;
   const changes = diff
     .split("\n")
     .filter((l) => /^[+-]/.test(l) && !/^(\+\+\+|---)/.test(l));
   if (changes.length === 0) return false;
   return changes.every((l) => {
     const body = l.slice(1).trim();
-    return body === "" || FOOTER_LINE_RE.test(body) || /^[{}]$/.test(body) ||
+    return body === "" || FOOTER_LINE_RE.test(body) ||
+      (moved && body.includes("directory-override.css")) || /^[{}]$/.test(body) ||
       /^(margin|padding-top|border-top|color|font-size|text-align):/.test(body);
   });
 }
 
-/** Date of the newest non-footer-only commit touching `file`. */
+/** Date of the newest non-footer-only commit touching `file`, under this name or an older one. */
 function lastContentCommitDate(file) {
   let log;
   try {
-    log = git(["log", "--format=%H %cs", "--", file]).trim();
+    log = git(["log", "--follow", "-M", "--name-status", "--format=commit %H %cs", "--", file]);
   } catch {
     return null;
   }
-  if (!log) return null;
-  for (const line of log.split("\n")) {
-    const [sha, iso] = line.split(" ");
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(iso || "")) continue;
-    if (isFooterOnlyCommit(sha, file)) continue;
+  for (const entry of log.split(/^commit /m).slice(1)) {
+    const [head, ...rest] = entry.trim().split("\n");
+    const [sha, iso] = head.split(" ");
+    // "M<tab>name", or "R095<tab>old name<tab>new name"
+    const paths = (rest.filter(Boolean).pop() || "").split("\t").slice(1);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(iso || "") || !paths.length) continue;
+    if (isFooterOnlyCommit(sha, paths)) continue;
     return iso;
   }
   return null;
@@ -71,7 +76,7 @@ function lastContentCommitDate(file) {
 
 const files = process.argv.slice(2).length
   ? process.argv.slice(2)
-  : readdirSync(".").filter((f) => f.endsWith(".html"));
+  : git(["ls-files", "*.html"]).trim().split("\n");
 
 let changed = 0;
 for (const file of files) {

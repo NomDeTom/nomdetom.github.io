@@ -6,7 +6,7 @@ const fs = require('fs');
 const path = require('path');
 const assert = require('assert');
 
-const file = process.env.READER_SOURCE || path.join(__dirname, '..', 'resistor-camera-reader.html');
+const file = process.env.READER_SOURCE || path.join(__dirname, '..', 'electronics', 'resistor-camera-reader.html');
 const source = fs.readFileSync(file, 'utf8');
 const READER = new Function(source.match(/\/\/ BEGIN READER([\s\S]*?)\/\/ END READER/)[1] + '\nreturn READER;')();
 const HEX = Object.fromEntries(READER.COLOURS.map(c => [c.name, c.hex]));
