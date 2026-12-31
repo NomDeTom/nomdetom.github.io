@@ -193,6 +193,7 @@ main {
 - CSS should be in `<style>` tags (no external stylesheets per calculator)
 - Goal: Standalone, portable files that can be moved or hosted independently
 - Exception: Unit conversion tooling uses shared `unit-conversion-formulas.js` and `unit-conversion-custom-units.js`
+- Exception: `manifest.webmanifest`, `sw.js` and the two `app-icon-*.png` files make the whole site one installable app. Pages link the manifest; tools linked from `index.html` are saved for offline use automatically
 - Do NOT create calculator-specific CSS or JS files unless shared across multiple pages
 
 ---

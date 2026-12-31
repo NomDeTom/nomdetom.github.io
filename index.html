@@ -137,6 +137,8 @@
       }
     </style>
     <link rel="stylesheet" href="directory-override.css" />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="app-icon-192.png" />
   </head>
   <body>
     <main>
@@ -244,6 +246,24 @@
           <a href="https://nomdetom.github.io/webring/nomdetom/next/">next &rarr;</a>
         </p>
       </section>
+
+      <section>
+        <h2>Offline use and saved data</h2>
+        <p id="offline-status" role="status">
+          Save the tools to use them without a connection (about 1 MB).
+        </p>
+        <div class="top-actions">
+          <button id="offline-btn" class="action-btn" type="button">
+            Save for offline
+          </button>
+          <button id="clear-btn" class="action-btn" type="button">
+            Clear saved settings
+          </button>
+        </div>
+        <p id="settings-status" role="status">
+          Your theme and tool settings are kept in this browser only.
+        </p>
+      </section>
     </main>
 
     <footer class="page-footer">
@@ -334,6 +354,84 @@
         }
 
         applyThemeMode(getStoredThemeMode(), false);
+
+        // ---------- Offline copy ----------
+        // Nothing is saved until the button is pressed.
+        var offlineButton = document.getElementById("offline-btn");
+        var offlineStatus = document.getElementById("offline-status");
+        var offlineSaved = false;
+
+        function showOffline(saved, message) {
+          offlineSaved = saved;
+          offlineButton.disabled = false;
+          offlineButton.textContent = saved
+            ? "Remove offline copy"
+            : "Save for offline";
+          if (message) offlineStatus.textContent = message;
+        }
+
+        async function saveOffline() {
+          offlineStatus.textContent = "Saving…";
+          var registration = await navigator.serviceWorker.register("sw.js");
+          var worker =
+            registration.installing || registration.waiting || registration.active;
+          await new Promise(function (resolve, reject) {
+            function check() {
+              if (worker.state === "activated") resolve();
+              if (worker.state === "redundant") reject(new Error("not saved"));
+            }
+            worker.addEventListener("statechange", check);
+            check();
+          });
+          showOffline(
+            true,
+            "Saved. For an icon, choose Install or Add to Home screen in your browser's menu.",
+          );
+        }
+
+        async function removeOffline() {
+          var registration = await navigator.serviceWorker.getRegistration("./");
+          if (registration) await registration.unregister();
+          var names = await caches.keys();
+          await Promise.all(
+            names
+              .filter(function (name) { return name.startsWith("nomdetom-tools-"); })
+              .map(function (name) { return caches.delete(name); }),
+          );
+          showOffline(false, "Offline copy removed.");
+        }
+
+        if ("serviceWorker" in navigator && "caches" in window) {
+          navigator.serviceWorker.getRegistration("./").then(function (registration) {
+            if (registration && registration.active) {
+              showOffline(true, "Saved for offline use.");
+            }
+          });
+          offlineButton.addEventListener("click", function () {
+            var wasSaved = offlineSaved;
+            offlineButton.disabled = true;
+            (wasSaved ? removeOffline() : saveOffline()).catch(function () {
+              showOffline(
+                wasSaved,
+                wasSaved
+                  ? "The offline copy couldn't be removed."
+                  : "That didn't work. Check your connection and try again.",
+              );
+            });
+          });
+        } else {
+          offlineButton.hidden = true;
+          offlineStatus.textContent = "This browser can't save the tools for offline use here.";
+        }
+
+        // ---------- Saved settings ----------
+        document.getElementById("clear-btn").addEventListener("click", function () {
+          Object.keys(localStorage)
+            .filter(function (key) { return /^(nomdetom|rf-meter)-/.test(key); })
+            .forEach(function (key) { localStorage.removeItem(key); });
+          applyThemeMode("auto", false);
+          document.getElementById("settings-status").textContent = "Saved settings cleared.";
+        });
       })();
     </script>
   </body>
