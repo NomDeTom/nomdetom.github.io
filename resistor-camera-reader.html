@@ -572,7 +572,9 @@
         </div>
         <div id="tips" hidden>
           <p class="result-detail">
-            Fill the stripe with the resistor's body. If the picture blurs, move
+            Fill the stripe with the resistor's body, up to the corner marks if
+            you can: comparing lines above and below is how reflections are
+            ignored. If the picture blurs, move
             back and zoom in, or try another camera. Camera zoom keeps more
             detail than Picture zoom, where the phone offers it. Pinching the
             picture uses Camera zoom first. A phone's 2× lens may not be listed
@@ -780,7 +782,8 @@
             var n = labs.length;
             var shortest = Math.max(2, n * 0.012);
             var best = null;
-            for (var i = 0; i < n; i += 3) {
+            var stride = Math.max(1, Math.round(n / 72));
+            for (var i = 0; i < n; i += stride) {
               var runs = runsWhere(function (j) {
                 return distance(labs[j], labs[i]) < 11;
               }, n).filter(function (run) {
@@ -867,6 +870,111 @@
                 return { from: r[0] / n, to: r[1] / n, rgb: colourAt(profile, r[0], r[1]) };
               }),
             };
+          }
+
+          // ---------- Several lines across the body ----------
+          function brightness(rgb) {
+            return 0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2];
+          }
+          // Reflections only make paint brighter, so favour the darker lines,
+          // short of the darkest, which may be the shaded edge of the body.
+          function paintColour(colours) {
+            var sorted = colours.slice().sort(function (a, b) {
+              return brightness(a) - brightness(b);
+            });
+            var middle = Math.floor((sorted.length - 1) * 0.35);
+            return medianColour(sorted.slice(Math.max(0, middle - 1), middle + 2));
+          }
+
+          // Splits an area into `count` evenly spaced lines, top to bottom.
+          function readLines(data, width, height, count) {
+            var size = Math.max(4, Math.floor(height / count / 2));
+            var lines = [];
+            for (var i = 0; i < count; i++) {
+              var top = Math.round((i * (height - size)) / Math.max(1, count - 1));
+              lines.push(readStripe(
+                data.subarray(top * width * 4, (top + size) * width * 4), width, size,
+              ));
+            }
+            return lines;
+          }
+
+          // A band runs the full height of the body. A reflection doesn't, so
+          // only what most of the lines agree on is kept.
+          function combineLines(lines) {
+            var reads = lines.map(findBands);
+            reads.forEach(function (read, i) {
+              if (read) read.line = i;
+            });
+            reads = reads.filter(Boolean);
+            var likely = reads.filter(function (read) {
+              return bodyType(read.body) !== "other";
+            });
+            if (likely.length) reads = likely;
+            if (!reads.length) return null;
+            // Lines that miss the body altogether don't get a vote.
+            var groups = reads.map(function (read) {
+              return reads.filter(function (other) {
+                return distance(toLab(read.body), toLab(other.body)) < 20;
+              });
+            });
+            reads = groups.reduce(function (a, b) { return b.length > a.length ? b : a; });
+
+            var tracks = [];
+            reads.forEach(function (read) {
+              read.bands.forEach(function (band) {
+                var centre = (band.from + band.to) / 2;
+                var nearest = null;
+                tracks.forEach(function (track) {
+                  var last = track[track.length - 1];
+                  if (last.line === read.line) return;
+                  var gap = Math.abs(centre - (last.from + last.to) / 2);
+                  if (gap < 0.045 && (!nearest || gap < nearest.gap)) {
+                    nearest = { track: track, gap: gap };
+                  }
+                });
+                var entry = { line: read.line, from: band.from, to: band.to, rgb: band.rgb };
+                if (nearest) nearest.track.push(entry);
+                else tracks.push([entry]);
+              });
+            });
+            function middle(list, key) {
+              return median(list.map(function (item) { return item[key]; }));
+            }
+            var body = medianColour(reads.map(function (read) { return read.body; }));
+            var bands = tracks.filter(function (track) {
+              return track.length > reads.length / 2;
+            }).map(function (track) {
+              return {
+                from: middle(track, "from"),
+                to: middle(track, "to"),
+                rgb: paintColour(track.map(function (entry) { return entry.rgb; })),
+              };
+            }).sort(function (a, b) { return a.from - b.from; });
+            // Painted bands are much the same width; shadow lines are thinner.
+            var widths = bands.map(function (band) { return band.to - band.from; });
+            // With reflections gone, anything still close to the body is body.
+            var contrasts = bands.map(function (band) {
+              return distance(toLab(band.rgb), toLab(body));
+            });
+            var usual = contrasts.length ? median(contrasts) : 0;
+            return {
+              body: body,
+              start: middle(reads, "start"),
+              end: middle(reads, "end"),
+              lines: reads.length,
+              bands: bands.filter(function (_, i) {
+                return contrasts[i] >= usual * 0.3 && widths[i] >= median(widths) * 0.45;
+              }),
+            };
+          }
+
+          function colourAcross(lines, from, to) {
+            return paintColour(lines.map(function (line) {
+              return colourAt(
+                line, Math.floor(from * line.length), Math.ceil(to * line.length),
+              );
+            }));
           }
 
           // ---------- Lighting ----------
@@ -991,6 +1099,16 @@
               : lightingGuesses(found.body, type);
             var chances;
             var lean = options.end === "auto" ? gapLean(found) : 0;
+            // Bands of one colour look alike under one light. This is what tells
+            // gold from brown when both are present.
+            var labs = found.bands.map(function (band) { return toLab(band.rgb); });
+            var unlike = labs.map(function (a, i) {
+              return labs.map(function (b, j) {
+                if (found.bands[i].fixed || found.bands[j].fixed) return 0;
+                var excess = Math.max(0, distance(a, b) - 10);
+                return Math.min(6, (excess * excess) / (2 * 7 * 7));
+              });
+            });
             var results = [];
 
             function search(order, end, base) {
@@ -1011,8 +1129,14 @@
                   if (part === undefined) return;
                   chosen[i] = chance.index;
                   var role = layout[i];
+                  var clash = 0;
+                  for (var k = 0; k < i; k++) {
+                    if (chosen[k] === chance.index) {
+                      clash = Math.max(clash, unlike[order[i]][order[k]]);
+                    }
+                  }
                   step(
-                    i + 1, log + chance.log,
+                    i + 1, log + chance.log - clash,
                     role === "digit" ? mantissa * 10 + part : mantissa,
                     role === "mult" ? part : exp,
                     role === "tol" ? part : tol,
@@ -1077,7 +1201,8 @@
           return {
             COLOURS: COLOURS, ROLES: ROLES, readStripe: readStripe,
             findBands: findBands, decode: decode, whiteGains: whiteGains,
-            bodyType: bodyType, colourAt: colourAt, toLab: toLab,
+            bodyType: bodyType, toLab: toLab, readLines: readLines,
+            combineLines: combineLines, colourAcross: colourAcross,
           };
         })();
         // END READER
@@ -1094,10 +1219,12 @@
         var HEIGHT = view.height;
         // The reading stripe, in canvas pixels
         var STRIPE = { x: 48, y: 418, width: 864, height: 44 };
+        var REACH = 106; // how far above and below its middle the lines spread
+        var LINES = 9;
         var CENTRE = { x: WIDTH / 2, y: STRIPE.y + STRIPE.height / 2 };
-        var HISTORY = 8; // live frames compared
-        var AGREE = 5; // how many must match before a value is shown
-        var PATIENCE = 12; // bad frames to sit through before dropping a value
+        var HISTORY = 5; // live frames compared
+        var AGREE = 3; // how many must match before a value is shown
+        var PATIENCE = 6; // bad frames to sit through before dropping a value
 
         var video = document.createElement("video");
         video.muted = true;
@@ -1170,6 +1297,21 @@
           }
           outline("#111111", 7);
           outline("#ffffff", 3);
+          // Corner marks show how far above and below the reading reaches.
+          [["#111111", 6], ["#ffffff", 2]].forEach(function (pen) {
+            c.strokeStyle = pen[0];
+            c.lineWidth = pen[1];
+            [-REACH, REACH].forEach(function (offset) {
+              [[STRIPE.x, 1], [STRIPE.x + STRIPE.width, -1]].forEach(function (side) {
+                var y = CENTRE.y + offset;
+                c.beginPath();
+                c.moveTo(side[0], y - Math.sign(offset) * 24);
+                c.lineTo(side[0], y);
+                c.lineTo(side[0] + side[1] * 24, y);
+                c.stroke();
+              });
+            });
+          });
           if (!found || !reading || !reading.bands) return;
           var stage = overlay.getBoundingClientRect();
           byId("callouts").querySelectorAll(".callout").forEach(function (node, i) {
@@ -1192,25 +1334,20 @@
         }
 
         // ==================== READING ====================
-        function stripePixels() {
-          return viewContext.getImageData(
-            STRIPE.x, STRIPE.y, STRIPE.width, STRIPE.height,
-          );
-        }
-        function scanStripe() {
-          // Skip every other row and column: enough detail, and quick.
-          var full = stripePixels();
-          var width = STRIPE.width / 2;
-          var height = STRIPE.height / 2;
-          var data = new Uint8ClampedArray(width * height * 4);
-          for (var y = 0; y < height; y++) {
+        function scanLines() {
+          var top = CENTRE.y - REACH;
+          var full = viewContext.getImageData(STRIPE.x, top, STRIPE.width, REACH * 2);
+          // Every third column and second row: enough detail, and quick.
+          var width = STRIPE.width / 3;
+          var data = new Uint8ClampedArray(width * REACH * 4);
+          for (var y = 0; y < REACH; y++) {
             for (var x = 0; x < width; x++) {
-              var from = (y * 2 * STRIPE.width + x * 2) * 4;
+              var from = (y * 2 * STRIPE.width + x * 3) * 4;
               var to = (y * width + x) * 4;
               for (var c = 0; c < 4; c++) data[to + c] = full.data[from + c];
             }
           }
-          return READER.readStripe(data, width, height);
+          return READER.readLines(data, width, REACH, LINES);
         }
 
         function decodeFound() {
@@ -1223,7 +1360,7 @@
 
         function scan() {
           drawView();
-          found = READER.findBands(scanStripe());
+          found = READER.combineLines(scanLines());
           decodeFound();
         }
 
@@ -1884,14 +2021,11 @@
             point.y < STRIPE.y - margin || point.y > STRIPE.y + STRIPE.height + margin ||
             found.bands.some(function (b) { return at >= b.from && at <= b.to; })
           ) return;
-          var profile = scanStripe();
           var from = Math.max(0, at - 0.015);
           var to = Math.min(1, at + 0.015);
           found.bands.push({
             from: from, to: to,
-            rgb: READER.colourAt(
-              profile, Math.floor(from * profile.length), Math.ceil(to * profile.length),
-            ),
+            rgb: READER.colourAcross(scanLines(), from, to),
           });
           found.bands.sort(function (a, b) { return a.from - b.from; });
           finishEdit();
