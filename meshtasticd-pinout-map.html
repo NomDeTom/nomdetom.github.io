@@ -1065,7 +1065,8 @@
         9: "MISO", 10: "MOSI", 11: "SCLK", 14: "TXD", 15: "RXD", 19: "MISO1", 20: "MOSI1", 21: "SCLK1",
       };
 
-      // Roles for the plain header view: the usual alternate functions, spelled out.
+      // Roles for the plain header view: the usual alternate functions, spelled out. From the
+      // BCM2711 peripherals datasheet (section 5.3); the Pi 5's RP1 has the same SPI and GPCLK pins.
       const PI_ROLES = {
         0: "ID EEPROM SDA", 1: "ID EEPROM SCL", 2: "I2C1 SDA", 3: "I2C1 SCL", 4: "GPCLK0", 5: "GPCLK1", 6: "GPCLK2",
         7: "SPI0 CE1", 8: "SPI0 CE0", 9: "SPI0 MISO", 10: "SPI0 MOSI", 11: "SPI0 SCLK", 12: "PWM0", 13: "PWM1",
@@ -1109,7 +1110,8 @@
         "GP26", "GP27", "AGND", "GP28", "ADC_VREF", "3V3(OUT)", "3V3_EN", "GND", "VSYS", "VBUS",
       ];
       const PICO_ALT = { GP10: "SPI1 SCK", GP11: "SPI1 TX", GP12: "SPI1 RX", GP13: "SPI1 CSn" };
-      // Pico SDK default buses, SPI1 as used by LoRa hats, and the ADC inputs.
+      // Default buses, SPI1 as used by LoRa hats, and the ADC inputs, from the Pico datasheet
+      // (figure 2) and the Pico SDK's boards/pico.h.
       const PICO_ROLES = {
         GP0: "UART0 TX", GP1: "UART0 RX", GP4: "I2C0 SDA", GP5: "I2C0 SCL", ...PICO_ALT,
         GP16: "SPI0 RX", GP17: "SPI0 CSn", GP18: "SPI0 SCK", GP19: "SPI0 TX", GP26: "ADC0", GP27: "ADC1", GP28: "ADC2",
@@ -1908,7 +1910,7 @@
             (model.board.globalGpio && model.boardKey !== "picoultra" ? "[n] is the GPIO number configs use (bank × 32 + line)." : "");
           const lyra = {
             lyraultra: "I2C2 is on by default in Armbian. SPI0 needs a spidev overlay, which mPWRD OS turns on, along with its own I2C0 and UART1 overlays.",
-            lyrazero: "I2C2 is on by default in Armbian. SPI0 and SPI1 need a spidev overlay; mPWRD OS turns on SPI0 with CS0 only.",
+            lyrazero: "I2C2 is on by default in Armbian. SPI0 and SPI1 need a spidev overlay; mPWRD OS turns on SPI0 with CS0 only. The SPI1 overlay has MOSI and MISO the other way round to a Raspberry Pi.",
           }[model.boardKey];
           model.notes = ["Roles are the usual ones; many pins can do other jobs.", numbers, lyra].filter(Boolean);
         }
