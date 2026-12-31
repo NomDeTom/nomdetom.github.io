@@ -5,7 +5,8 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#ffffff" />
+    <meta name="theme-color" content="#f7f7f2" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#111713" media="(prefers-color-scheme: dark)" />
     <title>meshtasticd Pinout Map</title>
     <style>
       :root {
@@ -488,6 +489,7 @@
         font-family: "Cascadia Mono", "DejaVu Sans Mono", Menlo, Consolas, "Courier New", monospace;
         font-size: 0.86rem;
         line-height: 1.35;
+        font-variant-ligatures: none; /* a merged "fi" would take one column, not two */
         overflow-x: auto;
       }
 
@@ -495,7 +497,8 @@
         border-radius: 2px;
       }
 
-      /* Geometric glyphs are often wider than a mono cell; pin each mark to exactly one column. */
+      /* Marks and box lines may come from a fallback font of another width, on phones above
+         all; the .mk and .cell rules below pin each one to exactly one column. */
       #diagram.pin-colours .mk.pc-5v { color: var(--pin-5v); font-weight: 700; }
       #diagram.pin-colours .mk.pc-3v3 { color: var(--pin-3v3); font-weight: 700; }
       #diagram.pin-colours .mk.pc-gnd { color: var(--pin-gnd); font-weight: 700; text-shadow: 1px 0 0 var(--pin-gnd-halo), -1px 0 0 var(--pin-gnd-halo), 0 1px 0 var(--pin-gnd-halo), 0 -1px 0 var(--pin-gnd-halo); }
@@ -531,12 +534,32 @@
         margin-right: 0.3rem;
       }
 
-      #diagram .mk {
+      #diagram .mk,
+      #diagram .cell {
         display: inline-block;
         width: 1ch;
         text-align: center;
         overflow: visible;
       }
+
+      /* Lines are drawn, so they are solid in every font. The characters stay for copying. */
+      #diagram .line {
+        --t: max(1px, 0.09em);
+        --half: calc(50% + var(--t) / 2);
+        --ink: linear-gradient(currentColor, currentColor);
+        -webkit-text-fill-color: transparent;
+        background-repeat: no-repeat;
+      }
+      #diagram .line-h { background-image: var(--ink); background-position: center; background-size: 100% var(--t); }
+      #diagram .line-v { background-image: var(--ink); background-position: center; background-size: var(--t) 100%; }
+      #diagram .line-tl, #diagram .line-tr, #diagram .line-bl, #diagram .line-br {
+        background-image: var(--ink), var(--ink);
+        background-size: var(--half) var(--t), var(--t) var(--half);
+      }
+      #diagram .line-tl { background-position: right center, center bottom; }
+      #diagram .line-tr { background-position: left center, center bottom; }
+      #diagram .line-bl { background-position: right center, center top; }
+      #diagram .line-br { background-position: left center, center top; }
 
       .sec-lora { background: var(--lora-bg); color: var(--lora-fg); }
       .sec-display { background: var(--display-bg); color: var(--display-fg); }
@@ -880,6 +903,7 @@
 
     <footer class="page-footer">
       Last updated: <time datetime="2026-12-31">31 December 2026</time>
+      <p class="keywords">Keywords: Raspberry Pi, GPIO, 40-pin header, pinout, HAT, wiring, config file, YAML, Linux, Pico, Luckfox, SPI, I2C, radio, display</p>
     </footer>
 
     <script>
@@ -1727,7 +1751,7 @@
         const ascii = !!opts.ascii;
         const g = ascii
           ? { used: "*", bus: "+", free: "o", pwr: "#", v: "|", h: "-", tl: "+", tr: "+", bl: "+", br: "+", dash: "-" }
-          : { used: "●", bus: "■", free: "○", pwr: "□", v: "│", h: "─", tl: "┌", tr: "┐", bl: "└", br: "┘", dash: "─" };
+          : { used: "●", bus: "■", free: "○", pwr: "□", v: "│", h: "─", tl: "┌", tr: "┐", bl: "└", br: "┘", dash: "—" }; // em dash: more fonts have it than ─
 
         const board = model.board;
         const headers = board.headers || [{ label: "", rows: board.rows }];
@@ -1762,7 +1786,7 @@
           const rFunc = funcLabel(q);
           const lName = pinName(p);
           const rName = pinName(q);
-          // Left reads "func ── name NN", right "NN name ── func"; the dashes line the labels up.
+          // Left reads "func —— name NN", right "NN name —— func"; the dashes line the labels up.
           // Kept as parts so the pin number and name can be coloured on their own.
           const lParts = [
             { text: lFunc ? lFunc + " " + g.dash.repeat(funcW - lFunc.length + nameW - lName.length + 1) + " " : "" },
@@ -1896,6 +1920,15 @@
         return s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
       }
 
+      // Anything the monospace font may lack gets a one-column cell, so rows stay lined up.
+      const LINES = { "─": "h", "—": "h", "│": "v", "┌": "tl", "┐": "tr", "└": "bl", "┘": "br" };
+      function diagramHtml(s) {
+        return escapeHtml(s).replace(
+          /[^\x00-\x7f]/g,
+          (c) => '<span class="cell' + (LINES[c] ? " line line-" + LINES[c] : "") + '">' + c + "</span>",
+        );
+      }
+
       function render() {
         let model;
         try {
@@ -1926,9 +1959,9 @@
               .map((seg) => {
                 const text = seg.parts
                   ? seg.parts
-                      .map((pt) => (pt.sub && pt.text ? '<span class="pl-' + pt.sub + " pc-" + pt.pinType + '">' + escapeHtml(pt.text) + "</span>" : escapeHtml(pt.text)))
+                      .map((pt) => (pt.sub && pt.text ? '<span class="pl-' + pt.sub + " pc-" + pt.pinType + '">' + diagramHtml(pt.text) + "</span>" : diagramHtml(pt.text)))
                       .join("")
-                  : escapeHtml(seg.text);
+                  : seg.mark ? escapeHtml(seg.text) : diagramHtml(seg.text);
                 const cls = [seg.cls, seg.mark ? "mk" : "", seg.pinType ? "pc-" + seg.pinType : ""].filter(Boolean).join(" ");
                 if (!cls) return text;
                 return '<span class="' + cls + '"' + (seg.phys ? ' data-phys="' + seg.phys + '"' : "") + ">" + text + "</span>";

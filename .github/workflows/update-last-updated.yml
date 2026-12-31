@@ -51,11 +51,14 @@ jobs:
           set -euo pipefail
           xargs -d '\n' -a "$LIST" node scripts/update-last-updated.mjs
 
+      - name: Copy page keywords to the index
+        run: node scripts/copy-keywords.mjs
+
       - name: Commit and push
         run: |
           set -euo pipefail
           if git diff --quiet; then
-            echo "No footer dates needed updating."
+            echo "No footer dates or keywords needed updating."
             exit 0
           fi
           git config user.name  "github-actions[bot]"

@@ -47,6 +47,29 @@ jobs:
             exit 1
           fi
 
+      - name: Make it part of the installable app
+        run: |
+          # The app manifest and bar colours belong to this site, not the source.
+          if ! grep -q 'rel="manifest"' fetched.html; then
+            {
+              echo '    <meta name="theme-color" content="#f7f7f2" media="(prefers-color-scheme: light)" />'
+              echo '    <meta name="theme-color" content="#111713" media="(prefers-color-scheme: dark)" />'
+              echo '    <link rel="manifest" href="manifest.webmanifest" />'
+            } > app-head.html
+            line=$(grep -n -m1 '<title>' fetched.html | cut -d: -f1)
+            test -n "$line"
+            sed -i "${line}r app-head.html" fetched.html
+            rm app-head.html
+          fi
+          grep -q 'rel="manifest"' fetched.html
+          if ! grep -q 'class="keywords"' fetched.html; then
+            line=$(grep -n '</footer>' fetched.html | tail -1 | cut -d: -f1)
+            # Without a line number, sed would add this to every line.
+            test -n "$line" || { echo "No footer to put the keywords in" >&2; exit 1; }
+            sed -i "${line}i\\        <p class=\"keywords\">Keywords: QR code, channel link, share channel, contact link, decode, encode, scan, channel settings, encryption key, PSK, radio</p>" fetched.html
+          fi
+          grep -q 'class="keywords"' fetched.html
+
       - name: Commit if changed
         run: |
           if [ -f "$TARGET_PATH" ] && cmp --silent fetched.html "$TARGET_PATH"; then
@@ -55,8 +78,9 @@ jobs:
             exit 0
           fi
           mv fetched.html "$TARGET_PATH"
+          node scripts/copy-keywords.mjs
           git config user.name 'github-actions[bot]'
           git config user.email 'github-actions[bot]@users.noreply.github.com'
-          git add "$TARGET_PATH"
+          git add "$TARGET_PATH" index.html
           git commit -m "Sync ${TARGET_PATH} from ${SOURCE_REPO}@${SOURCE_REF}"
           git push

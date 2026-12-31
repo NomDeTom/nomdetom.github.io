@@ -193,7 +193,8 @@ main {
 - CSS should be in `<style>` tags (no external stylesheets per calculator)
 - Goal: Standalone, portable files that can be moved or hosted independently
 - Exception: Unit conversion tooling uses shared `unit-conversion-formulas.js` and `unit-conversion-custom-units.js`
-- Exception: `manifest.webmanifest`, `sw.js` and the two `app-icon-*.png` files make the whole site one installable app. Pages link the manifest; tools linked from `index.html` are saved for offline use automatically
+- Exception: `manifest.webmanifest`, `sw.js` and the two `app-icon-*.png` files make the whole site one installable app. Pages link the manifest. The app opens `app.html`, whose menu and offline copy are both built from the links on `index.html`, so list new tools there only, inside an element with `data-app-group`, in alphabetical order within the group. Links without it, such as reference pages, stay out of the app
+- Every tool and reference page has a visible `<p class="keywords">Keywords: …</p>` line under "Last updated". Use general phrases people might search for. `scripts/copy-keywords.mjs` copies them to `index.html` for the app's search, and runs on every push
 - Do NOT create calculator-specific CSS or JS files unless shared across multiple pages
 
 ---

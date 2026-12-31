@@ -269,6 +269,14 @@
     .chart-wrap { height:440px; }
     .chip { font-size:.8rem; }
   }
+      .page-footer {
+        margin: 2rem 0 0;
+        padding-top: 0.75rem;
+        border-top: 1px solid var(--border);
+        color: var(--muted);
+        font-size: 0.82rem;
+        text-align: center;
+      }
 </style>
 <link rel="manifest" href="manifest.webmanifest">
 </head>
@@ -426,6 +434,11 @@
     </details>
   </section>
 </main>
+
+    <footer class="page-footer">
+      Last updated: <time datetime="2026-12-22">22 December 2026</time>
+      <p class="keywords">Keywords: wireless range, data rate, speed, sensitivity, LoRa, FLRC, FSK, GFSK, Bluetooth, BLE, Zigbee, Wi-Fi, HaLow, chipset, SX1262, LR2021, Shannon limit</p>
+    </footer>
 <script>
 "use strict";
 const families = [
@@ -1495,7 +1508,8 @@ function applyTheme() {
   const actual=themeMode==="auto"?(media.matches?"dark":"light"):themeMode;
   document.documentElement.dataset.theme=actual;
   $("toggle-theme-btn").textContent="Theme: "+themeMode[0].toUpperCase()+themeMode.slice(1);
-  document.querySelector('meta[name="theme-color"]').content=getComputedStyle(document.documentElement).getPropertyValue("--page-bg").trim();
+  const barColour=getComputedStyle(document.documentElement).getPropertyValue("--page-bg").trim();
+  document.querySelectorAll('meta[name="theme-color"]').forEach(meta=>{meta.content=barColour;});
   for(const f of families)familyButtons.get(f.id).style.setProperty("--color",color(f));
   if(domain)render();
 }
