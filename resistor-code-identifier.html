@@ -651,6 +651,9 @@
           >
             Show notes
           </button>
+          <a class="action-btn" href="resistor-camera-reader.html"
+            >Read with camera</a
+          >
         </div>
         <div id="band-notes" hidden>
           <p id="band-series" class="result-detail"></p>
@@ -1612,6 +1615,22 @@
           setBodyColour(event.target.value);
         });
 
+        // Opens a set of bands passed as #bands=Yellow,Violet,Red,Gold
+        function bandsFromLink() {
+          var match = /^#bands=([A-Za-z,]+)$/.exec(window.location.hash);
+          if (!match) return;
+          var colours = match[1].split(",").map(named);
+          var layout = LAYOUTS[colours.length];
+          var valid = layout && layout.every(function (role, i) {
+            return colours[i] && colours[i][ROLES[role].prop] !== undefined;
+          });
+          if (!valid) return;
+          bandCount = colours.length;
+          layout.forEach(function (role, i) {
+            picked[role] = colours[i];
+          });
+        }
+
         // ==================== STANDARD VALUES ====================
         // Values are held as three significant digits.
         function timesTen(values) {
@@ -1867,6 +1886,7 @@
           byId("hosted-note").hidden = true;
         }
         setBodyColour(BODY_COLOURS[0].hex);
+        bandsFromLink();
         buildBandTable();
         updateBands();
         updateValue();
