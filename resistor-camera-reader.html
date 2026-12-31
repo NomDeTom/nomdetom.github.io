@@ -217,6 +217,24 @@
         outline: 3px solid var(--accent);
       }
 
+      /* Sized in script to match the callouts */
+      .remove-band {
+        position: absolute;
+        right: 2%;
+        bottom: 3%;
+        display: grid;
+        place-items: center;
+        padding: 0;
+        border: 2px solid #c4201d;
+        background: #ffffff;
+        color: #c4201d;
+        font: inherit;
+        font-size: 1.5rem;
+        font-weight: 700;
+        line-height: 1;
+        cursor: pointer;
+      }
+
       .colour-picker {
         display: grid;
         grid-template-columns: repeat(auto-fill, minmax(5rem, 1fr));
@@ -234,6 +252,7 @@
       }
 
       .callout:focus-visible,
+      .remove-band:focus-visible,
       .colour-option:focus-visible,
       .chip:focus-visible,
       .action-btn:focus-visible {
@@ -428,7 +447,7 @@
         </div>
       </header>
 
-      <section aria-label="Camera reader">
+      <section id="reader" aria-label="Camera reader">
         <div class="button-row">
           <button id="camera-btn" class="action-btn" type="button">
             Start camera
@@ -468,6 +487,9 @@
             Start the camera or choose a photo.
           </p>
           <div id="callouts" class="callouts"></div>
+          <button id="remove-btn" class="remove-band" type="button" hidden>
+            ✕
+          </button>
         </div>
 
         <div id="picker" hidden>
@@ -562,8 +584,9 @@
             some white paper in the picture.
           </p>
           <p class="result-detail">
-            A dashed callout with a question mark is a doubtful colour. Tap any
-            callout to change it. While frozen, tap the stripe to add a band.
+            Tap the live picture to freeze it. A dashed callout with a question
+            mark is a doubtful colour. Tap any callout to change it, or then the
+            red ✕ to remove it. While frozen, tap the stripe to add a band.
           </p>
           <p class="result-detail">
             Red, orange and brown are easily confused, and so are gold and
@@ -1358,10 +1381,23 @@
         function showPicker() {
           var open = editing >= 0 && reading && reading.bands && reading.bands[editing];
           byId("picker").hidden = !open;
-          if (open) setText("picker-label", "Colour of band " + (editing + 1) + " from the left");
+          var remove = byId("remove-btn");
+          remove.hidden = !open;
+          if (!open) return;
+          setText("picker-label", "Colour of band " + (editing + 1) + " from the left");
+          remove.setAttribute("aria-label", "Remove band " + (editing + 1) + " from the left");
+          var chip = byId("callouts").children[editing].getBoundingClientRect();
+          remove.style.width = chip.width + "px";
+          remove.style.height = chip.height + "px";
         }
 
+        var canTakePhoto =
+          "capture" in document.createElement("input") &&
+          Boolean(window.matchMedia) && window.matchMedia("(pointer: coarse)").matches;
+
         function show() {
+          byId("photo-btn").hidden = mode === "camera";
+          byId("take-btn").hidden = mode === "camera" || !canTakePhoto;
           byId("stage-message").hidden = mode !== "idle";
           byId("stage").classList.toggle("can-drag", mode !== "idle" && isStill());
           byId("stage").classList.toggle("live", mode === "camera" && !frozen);
@@ -1563,11 +1599,22 @@
             );
             return;
           }
+          var starting = mode !== "camera"; // rather than changing camera
           reset("camera");
           offerLensZoom();
           listCameras();
           show();
           startReading();
+          if (starting) scrollToReader();
+        }
+
+        // Leaves room for the colour choices below the picture.
+        function scrollToReader() {
+          var still = window.matchMedia &&
+            window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+          byId("reader").scrollIntoView({
+            behavior: still ? "auto" : "smooth", block: "start",
+          });
         }
 
         byId("camera-btn").addEventListener("click", function () {
@@ -1601,10 +1648,6 @@
             if (file) loadPhoto(URL.createObjectURL(file));
           });
         });
-        byId("take-btn").hidden = !(
-          "capture" in document.createElement("input") &&
-          window.matchMedia && window.matchMedia("(pointer: coarse)").matches
-        );
         function loadPhoto(url) {
           var image = new Image();
           image.onload = function () {
@@ -1632,14 +1675,23 @@
             resume();
             return;
           }
-          freeze();
-          scan(); // read the frame being shown, whatever was agreed before
-          show();
+          freezeAndRead();
         });
         function freeze() {
           // Keep the frame itself, so it can still be zoomed and turned.
           video.pause();
           frozen = true;
+          show();
+        }
+        function freezeAndRead() {
+          var agreed = held;
+          freeze();
+          scan();
+          // A tap can shake the phone, so an agreed reading beats one last frame.
+          if (agreed && !(reading && reading.key === agreed.reading.key)) {
+            found = agreed.found;
+            reading = agreed.reading;
+          }
           show();
         }
         function resume() {
@@ -1755,6 +1807,7 @@
           var point = canvasPoint(event);
           if (pickingWhite) setWhite(point);
           else if (isStill()) addBand(point);
+          else freezeAndRead();
         });
 
         // ==================== WHITE POINT ====================
@@ -1803,15 +1856,10 @@
           });
           byId("colour-picker").appendChild(button);
         });
-        var removeButton = document.createElement("button");
-        removeButton.type = "button";
-        removeButton.className = "action-btn";
-        removeButton.textContent = "Not a band";
-        removeButton.addEventListener("click", function () {
+        byId("remove-btn").addEventListener("click", function () {
           found.bands.splice(editing, 1);
           finishEdit();
         });
-        byId("colour-picker").appendChild(removeButton);
 
         function finishEdit() {
           editing = -1;
@@ -1890,7 +1938,10 @@
           this.setAttribute("aria-expanded", String(show));
           this.textContent = show ? "Hide tips" : "Show tips";
         });
-        window.addEventListener("resize", drawOverlay);
+        window.addEventListener("resize", function () {
+          showPicker();
+          drawOverlay();
+        });
 
         // ==================== INITIALISATION ====================
         applyThemeMode(getStoredThemeMode(), false);
