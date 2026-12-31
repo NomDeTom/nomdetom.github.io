@@ -84,6 +84,33 @@ for (const names of samples) for (const reverse of [false, true]) {
 console.log(`auto tolerance end right ${auto}/${samples.length * 2}`);
 assert.ok(auto >= samples.length * 2 - 1);
 assert.strictEqual(failures, 0, 'some conditions fell below the limit');
+// A reflection across the middle must not hide, add or recolour bands, and gold
+// must be told from brown when both are on the same resistor.
+function area(names, body, reverse) {
+  const w = 288, h = 106, data = new Uint8ClampedArray(w * h * 4);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const at = (reverse ? w - 1 - x : x) / w + (y - h / 2) * 0.0003;
+    const i = POS[names.length].findIndex(p => at >= p && at < p + .07);
+    const glare = Math.abs(y - h / 2) < 12 && [[.15, .3], [.45, .6], [.78, .95]].some(g => at > g[0] && at < g[1]) ? .85 : 0;
+    const edge = 1 - .5 * Math.abs(y / h - .5);
+    rgb(i < 0 ? BODY[body] : HEX[names[i]]).forEach((v, c) => {
+      data[(y * w + x) * 4 + c] = v * edge * (1 - glare) + 255 * glare + (random() - .5) * 20;
+    });
+    data[(y * w + x) * 4 + 3] = 255;
+  }
+  return READER.combineLines(READER.readLines(data, w, h, 9));
+}
+let glareRight = 0, glareTotal = 0;
+for (const body of ['tan', 'blue', 'lightblue']) for (const reverse of [false, true]) {
+  for (const names of [...samples, ['Brown', 'Black', 'Black', 'Gold', 'Brown']]) {
+    const r = READER.decode(area(names, body, reverse), { end: 'auto', body: 'auto' });
+    glareTotal++;
+    if (r && r.order && r.order.join() === names.join()) glareRight++;
+    else if (verbose) console.log('  glare miss', body, reverse, names.join(), '->', r && r.order && r.order.join());
+  }
+}
+console.log(`with reflections ${glareRight}/${glareTotal}`);
+assert.ok(glareRight >= glareTotal * .95);
 // Nothing to read must not invent a value.
 const blank = new Uint8ClampedArray(420 * 24 * 4).fill(200);
 assert.strictEqual(READER.decode(READER.findBands(READER.readStripe(blank, 420, 24)), { end: 'auto' }), null);
