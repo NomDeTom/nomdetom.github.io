@@ -310,21 +310,33 @@
         gap: 0.5rem;
       }
 
-      .slider select {
-        flex: 1;
-        min-width: 0;
-        padding: 0.75rem 0.85rem;
+      #camera-select {
+        max-width: 11rem;
+        padding: 0.45rem 0.5rem;
         border: 1px solid var(--border);
         border-radius: 0;
         background: var(--field-bg);
         color: var(--text);
         font: inherit;
+        font-size: 0.9rem;
+        line-height: 1.2;
       }
 
-      .slider select:focus {
+      #camera-select:disabled {
+        color: var(--disabled);
+        opacity: 1;
+      }
+
+      #camera-select:focus {
         outline: 2px solid var(--accent);
         outline-offset: 2px;
         border-color: var(--accent);
+      }
+
+      #lens-zoom-value {
+        min-width: 2.8rem;
+        text-align: right;
+        font-variant-numeric: tabular-nums;
       }
 
       .slider input {
@@ -421,10 +433,23 @@
           <button id="camera-btn" class="action-btn" type="button">
             Start camera
           </button>
+          <select id="camera-select" aria-label="Camera to use" disabled>
+            <option value="">Automatic</option>
+          </select>
+          <button id="take-btn" class="action-btn" type="button" hidden>
+            Take photo
+          </button>
           <button id="photo-btn" class="action-btn" type="button">
             Choose photo
           </button>
           <input id="photo-input" type="file" accept="image/*" hidden />
+          <input
+            id="take-input"
+            type="file"
+            accept="image/*"
+            capture="environment"
+            hidden
+          />
           <button id="freeze-btn" class="action-btn" type="button" disabled>
             Freeze
           </button>
@@ -486,13 +511,10 @@
           >
             <span id="body-type-label" class="group-label">Resistor colour</span>
           </div>
-          <label id="camera-row" class="slider" hidden
-            ><span class="group-label">Camera</span>
-            <select id="camera-select"></select>
-          </label>
           <label id="lens-zoom-row" class="slider" hidden
             ><span class="group-label">Camera zoom</span>
             <input id="lens-zoom" type="range" />
+            <output id="lens-zoom-value" for="lens-zoom"></output>
           </label>
           <label class="slider"
             ><span class="group-label">Picture zoom</span>
@@ -531,7 +553,9 @@
             Fill the stripe with the resistor's body. If the picture blurs, move
             back and zoom in, or try another camera. Camera zoom keeps more
             detail than Picture zoom, where the phone offers it. Pinching the
-            picture uses Camera zoom first.
+            picture uses Camera zoom first. A phone's 2× lens may not be listed
+            as a camera: try Camera zoom on the main back camera, or Take photo,
+            which opens the phone's own camera.
           </p>
           <p class="result-detail">
             Use even daylight. If colours look wrong, press Set white and tap
@@ -1376,31 +1400,58 @@
           if (stream) stream.getTracks().forEach(function (t) { t.stop(); });
           stream = null;
           video.srcObject = null;
-          byId("camera-row").hidden = true;
           byId("lens-zoom-row").hidden = true;
         }
 
+        var CAMERA_STORAGE_KEY = "nomdetom-resistor-camera";
         function cameraTrack() {
           return stream && stream.getVideoTracks()[0];
         }
 
-        // Camera names are only given out once access has been allowed.
+        // Android names cameras like "camera 2, facing back".
+        function cameraName(camera, index, cameras) {
+          function facing(c) {
+            var match = /facing (back|front)/i.exec(c.label);
+            return match && match[1].toLowerCase();
+          }
+          var side = facing(camera);
+          if (!side) return camera.label || "Camera " + (index + 1);
+          var same = cameras.filter(function (c) { return facing(c) === side; });
+          return (side === "back" ? "Back" : "Front") +
+            (same.length > 1 ? " " + (same.indexOf(camera) + 1) : "");
+        }
+
+        function rememberedCamera() {
+          try {
+            return localStorage.getItem(CAMERA_STORAGE_KEY) || "";
+          } catch (error) {
+            return "";
+          }
+        }
+
+        // Browsers only give the list out once access has been allowed, so
+        // before that the choice stays on Automatic.
         async function listCameras() {
-          var current = stream;
           var devices = [];
           try {
             devices = await navigator.mediaDevices.enumerateDevices();
           } catch (error) {
-            return; // carry on with the camera already open
+            return; // carry on without a choice
           }
-          if (!stream || stream !== current) return;
-          var cameras = devices.filter(function (d) { return d.kind === "videoinput"; });
+          var cameras = devices.filter(function (d) {
+            return d.kind === "videoinput" && d.deviceId && d.label;
+          });
+          if (!cameras.length) return;
           var select = byId("camera-select");
-          select.replaceChildren.apply(select, cameras.map(function (camera, i) {
-            return new Option(camera.label || "Camera " + (i + 1), camera.deviceId);
-          }));
-          select.value = cameraTrack().getSettings().deviceId;
-          byId("camera-row").hidden = cameras.length < 2;
+          var track = cameraTrack();
+          var wanted = track ? track.getSettings().deviceId : rememberedCamera();
+          select.replaceChildren(new Option("Automatic", ""));
+          cameras.forEach(function (camera, i) {
+            select.add(new Option(cameraName(camera, i, cameras), camera.deviceId));
+          });
+          select.value = wanted;
+          if (select.selectedIndex < 0) select.value = "";
+          select.disabled = cameras.length < 2;
         }
 
         // Not every browser and camera offers this.
@@ -1414,11 +1465,16 @@
           slider.step = range.step || "any";
           slider.value = track.getSettings().zoom || range.min;
           byId("lens-zoom-row").hidden = false;
+          showLensZoom();
+        }
+        function showLensZoom() {
+          setText("lens-zoom-value", Number(byId("lens-zoom").value).toFixed(1) + "×");
         }
 
         // Send one zoom change at a time, ending on the slider's last position.
         var lensZoomBusy = false;
         async function applyLensZoom() {
+          showLensZoom();
           if (lensZoomBusy) return;
           lensZoomBusy = true;
           var sent = null;
@@ -1438,7 +1494,12 @@
           applyLensZoom();
         });
         byId("camera-select").addEventListener("change", function () {
-          startCamera(this.value);
+          try {
+            localStorage.setItem(CAMERA_STORAGE_KEY, this.value);
+          } catch (error) {
+            // The choice still holds until the page is closed.
+          }
+          if (mode === "camera") startCamera(this.value);
         });
 
         function reset(nextMode) {
@@ -1488,6 +1549,10 @@
             if (request !== cameraRequest) return;
           } catch (error) {
             if (request !== cameraRequest) return;
+            if (deviceId && /^(OverconstrainedError|NotFoundError)$/.test(error.name)) {
+              startCamera(""); // the chosen camera has gone
+              return;
+            }
             stopCamera();
             reset("idle");
             show();
@@ -1511,7 +1576,7 @@
             reset("idle");
             show();
           } else {
-            startCamera(null);
+            startCamera(byId("camera-select").value);
           }
         });
         document.addEventListener("visibilitychange", function () {
@@ -1523,14 +1588,23 @@
           }
         });
 
-        byId("photo-btn").addEventListener("click", function () {
-          byId("photo-input").click();
+        // "Take photo" opens the phone's own camera app, with all its lenses.
+        // Computers ignore that and show the file chooser, so it's hidden there.
+        [["photo-btn", "photo-input"], ["take-btn", "take-input"]].forEach(function (pair) {
+          var input = byId(pair[1]);
+          byId(pair[0]).addEventListener("click", function () {
+            input.click();
+          });
+          input.addEventListener("change", function () {
+            var file = input.files[0];
+            input.value = "";
+            if (file) loadPhoto(URL.createObjectURL(file));
+          });
         });
-        byId("photo-input").addEventListener("change", function (event) {
-          var file = event.target.files[0];
-          event.target.value = "";
-          if (file) loadPhoto(URL.createObjectURL(file));
-        });
+        byId("take-btn").hidden = !(
+          "capture" in document.createElement("input") &&
+          window.matchMedia && window.matchMedia("(pointer: coarse)").matches
+        );
         function loadPhoto(url) {
           var image = new Image();
           image.onload = function () {
@@ -1828,6 +1902,9 @@
           byId("hosted-note").hidden = true;
         }
         show();
+        if (navigator.mediaDevices && navigator.mediaDevices.enumerateDevices) {
+          listCameras();
+        }
       })();
     </script>
   </body>
