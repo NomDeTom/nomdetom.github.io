@@ -169,8 +169,29 @@
         touch-action: none;
       }
 
+      .stage.draw-box canvas,
       .stage.pick-white canvas {
         cursor: crosshair;
+      }
+
+      /* A finger or pen draws too, rather than scrolling the page */
+      .stage.draw-box canvas {
+        touch-action: none;
+      }
+
+      .stage.dropping {
+        outline: 4px dashed var(--accent);
+        outline-offset: 2px;
+      }
+
+      .drag-mode {
+        margin-top: 0.9rem;
+      }
+
+      @media not all and (any-pointer: fine) {
+        .mouse-only {
+          display: none !important;
+        }
       }
 
       .stage-message {
@@ -476,6 +497,19 @@
           </button>
         </div>
 
+        <div class="chip-group drag-mode mouse-only">
+          <span id="drag-mode-label" class="group-label">Mouse drag</span>
+          <div
+            id="drag-mode"
+            class="chip-group"
+            role="group"
+            aria-labelledby="drag-mode-label"
+          ></div>
+          <button id="whole-btn" class="action-btn" type="button" hidden>
+            Show whole picture
+          </button>
+        </div>
+
         <div id="stage" class="stage">
           <canvas id="view" width="960" height="720"></canvas>
           <canvas
@@ -486,7 +520,12 @@
             aria-label="Picture with the reading stripe across the middle"
           ></canvas>
           <p id="stage-message" class="stage-message">
-            Start the camera or choose a photo.
+            <span
+              >Start the camera or choose a photo.
+              <span class="mouse-only"
+                >You can also drop a picture anywhere on this page.</span
+              ></span
+            >
           </p>
           <div id="callouts" class="callouts"></div>
           <button id="remove-btn" class="remove-band" type="button" hidden>
@@ -582,6 +621,12 @@
             picture uses Camera zoom first. A phone's 2× lens may not be listed
             as a camera: try Camera zoom on the main back camera, or Take photo,
             which opens the phone's own camera.
+          </p>
+          <p class="result-detail mouse-only">
+            With a mouse, choose Box the resistor and drag a box around its body
+            to zoom straight to it. Upright resistors are turned for you. If it
+            lies at an angle, level it with Rotate first. Move picture goes back
+            to dragging the picture itself.
           </p>
           <p class="result-detail">
             Use even daylight. If colours look wrong, press Set white and tap
@@ -1244,7 +1289,8 @@
         var focus = { x: 0, y: 0 }; // picture point under the stripe's centre
         var white = null;
         var pickingWhite = false;
-        var settings = { end: "auto", body: "auto" };
+        var settings = { end: "auto", body: "auto", drag: "move" };
+        var choosing = false; // whole still picture shown, waiting for a box
         var history = [];
         var held = null; // last agreed live reading, and bad frames since
         var found = null;
@@ -1290,6 +1336,43 @@
           viewContext.setTransform(1, 0, 0, 1, 0, 0);
         }
 
+        // Turns a canvas movement into a movement across the picture.
+        function toPicture(dx, dy) {
+          var scale = viewScale();
+          var angle = -viewAngle();
+          return {
+            x: (dx * Math.cos(angle) - dy * Math.sin(angle)) / scale,
+            y: (dx * Math.sin(angle) + dy * Math.cos(angle)) / scale,
+          };
+        }
+        // The slider normally stops where the picture fills the view. Boxes and
+        // the whole picture can need less, so its lower end moves to suit.
+        function setPictureZoom(zoom) {
+          var slider = byId("zoom");
+          var value = (100 * Math.log(zoom)) / Math.log(MOST_ZOOM);
+          slider.min = Math.min(0, value);
+          slider.value = value;
+        }
+        function centrePicture() {
+          var size = sourceSize();
+          focus = { x: size.width / 2, y: size.height / 2 };
+        }
+        function fitWholePicture() {
+          var size = sourceSize();
+          var cos = Math.abs(Math.cos(viewAngle()));
+          var sin = Math.abs(Math.sin(viewAngle()));
+          var scale = Math.min(
+            WIDTH / (size.width * cos + size.height * sin),
+            HEIGHT / (size.width * sin + size.height * cos),
+          );
+          setPictureZoom((scale * pictureZoom()) / viewScale());
+          // The stripe sits below the middle of the view.
+          var shift = toPicture(0, CENTRE.y - HEIGHT / 2);
+          centrePicture();
+          focus.x += shift.x;
+          focus.y += shift.y;
+        }
+
         function bandCentre(band) {
           return STRIPE.x + ((band.from + band.to) / 2) * STRIPE.width;
         }
@@ -1302,6 +1385,15 @@
             c.lineWidth = width;
             c.strokeRect(STRIPE.x, STRIPE.y, STRIPE.width, STRIPE.height);
           }
+          if (drag && drag.box) {
+            [["#111111", 7], ["#ffffff", 3]].forEach(function (pen) {
+              c.strokeStyle = pen[0];
+              c.lineWidth = pen[1];
+              c.strokeRect(drag.box.x, drag.box.y, drag.box.width, drag.box.height);
+            });
+            return;
+          }
+          if (choosing) return;
           outline("#111111", 7);
           outline("#ffffff", 3);
           // Corner marks show how far above and below the reading reaches.
@@ -1367,6 +1459,11 @@
 
         function scan() {
           drawView();
+          if (choosing) {
+            found = null;
+            reading = null;
+            return;
+          }
           found = READER.combineLines(scanLines());
           decodeFound();
         }
@@ -1485,6 +1582,8 @@
           var link = false;
           if (mode === "idle") {
             // Nothing to report yet
+          } else if (choosing) {
+            detail = "Drag a box around the resistor's body.";
           } else if (!settled()) {
             value = "Looking…";
             detail = "Fill the stripe with the resistor's body and hold steady.";
@@ -1546,6 +1645,22 @@
           byId("stage").classList.toggle("can-drag", mode !== "idle" && isStill());
           byId("stage").classList.toggle("live", mode === "camera" && !frozen);
           byId("stage").classList.toggle("pick-white", pickingWhite);
+          byId("stage").classList.toggle(
+            "draw-box", mode !== "idle" && settings.drag === "box",
+          );
+          byId("whole-btn").hidden = settings.drag !== "box";
+          byId("whole-btn").disabled = mode === "idle" || choosing;
+          // A live picture goes back to filling the view, which trims its edges.
+          setText(
+            "whole-btn",
+            mode === "camera" && !frozen ? "Reset view" : "Show whole picture",
+          );
+          overlay.setAttribute(
+            "aria-label",
+            choosing
+              ? "Whole picture, waiting for a box around the resistor"
+              : "Picture with the reading stripe across the middle",
+          );
           byId("freeze-btn").disabled = mode !== "camera";
           setText("freeze-btn", frozen ? "Resume" : "Freeze");
           setText("camera-btn", mode === "camera" ? "Stop camera" : "Start camera");
@@ -1570,6 +1685,7 @@
         function rescan() {
           editing = -1;
           forgetReadings();
+          if (choosing) fitWholePicture();
           if (mode !== "idle" && isStill()) scan();
           if (mode !== "idle") show();
         }
@@ -1692,6 +1808,9 @@
           reading = null;
           forgetReadings();
           focus = { x: 0, y: 0 };
+          choosing = false;
+          drag = null;
+          byId("zoom").min = 0;
           byId("zoom").value = 0;
           byId("rotate").value = 0;
           viewContext.clearRect(0, 0, WIDTH, HEIGHT);
@@ -1792,6 +1911,31 @@
             if (file) loadPhoto(URL.createObjectURL(file));
           });
         });
+        // Pictures can be dropped anywhere on the page.
+        function hasFiles(event) {
+          return Boolean(event.dataTransfer) &&
+            Array.from(event.dataTransfer.types).includes("Files");
+        }
+        function markDrop(active) {
+          byId("stage").classList.toggle("dropping", active);
+        }
+        window.addEventListener("dragover", function (event) {
+          if (!hasFiles(event)) return;
+          event.preventDefault();
+          event.dataTransfer.dropEffect = "copy";
+          markDrop(true);
+        });
+        window.addEventListener("dragleave", function (event) {
+          if (!event.relatedTarget) markDrop(false);
+        });
+        window.addEventListener("drop", function (event) {
+          markDrop(false);
+          if (!hasFiles(event)) return;
+          event.preventDefault(); // or the browser leaves the page to open it
+          var files = Array.from(event.dataTransfer.files);
+          var file = files.find(function (f) { return /^image\//.test(f.type); }) || files[0];
+          if (file) loadPhoto(URL.createObjectURL(file));
+        });
         function loadPhoto(url) {
           var image = new Image();
           image.onload = function () {
@@ -1804,8 +1948,7 @@
             picture.height = Math.round(image.height * shrink);
             picture.getContext("2d").drawImage(image, 0, 0, picture.width, picture.height);
             reset("photo");
-            focus = { x: picture.width / 2, y: picture.height / 2 };
-            rescan();
+            showWhole();
           };
           image.onerror = function () {
             URL.revokeObjectURL(url);
@@ -1841,6 +1984,7 @@
         function resume() {
           frozen = false;
           editing = -1;
+          if (choosing) plainView();
           forgetReadings();
           video.play();
           show();
@@ -1848,12 +1992,62 @@
         }
 
         // ==================== MOVING THE PICTURE ====================
-        ["zoom", "rotate"].forEach(function (id) {
-          byId(id).addEventListener("input", rescan);
+        byId("zoom").addEventListener("input", function () {
+          choosing = false;
+          rescan();
         });
-        byId("turn-btn").addEventListener("click", function () {
+        byId("rotate").addEventListener("input", rescan);
+
+        // ---------- Boxing the resistor ----------
+        function plainView() {
+          choosing = false;
+          byId("zoom").min = 0;
+          byId("zoom").value = 0;
+          centrePicture();
+        }
+        // A still picture waits for a box. A live one keeps reading.
+        function showWhole() {
+          plainView();
+          choosing = settings.drag === "box" && isStill();
+          rescan();
+        }
+        byId("whole-btn").addEventListener("click", showWhole);
+
+        function boxBetween(a, b) {
+          function clamp(v, most) { return Math.max(0, Math.min(most, v)); }
+          var left = clamp(Math.min(a.x, b.x), WIDTH);
+          var top = clamp(Math.min(a.y, b.y), HEIGHT);
+          return {
+            x: left, y: top,
+            width: clamp(Math.max(a.x, b.x), WIDTH) - left,
+            height: clamp(Math.max(a.y, b.y), HEIGHT) - top,
+          };
+        }
+        // Moves the boxed part of the picture onto the stripe.
+        function useBox(box) {
+          var length = Math.max(box.width, box.height);
+          if (length < 24) {
+            show(); // too small to mean anything
+            return;
+          }
+          var shift = toPicture(
+            box.x + box.width / 2 - CENTRE.x,
+            box.y + box.height / 2 - CENTRE.y,
+          );
+          focus.x += shift.x;
+          focus.y += shift.y;
+          setPictureZoom((pictureZoom() * STRIPE.width) / length);
+          if (box.height > box.width) quarterTurn();
+          choosing = false;
+          rescan();
+        }
+
+        function quarterTurn() {
           var angle = Number(byId("rotate").value) + 90;
           byId("rotate").value = angle > 180 ? angle - 360 : angle;
+        }
+        byId("turn-btn").addEventListener("click", function () {
+          quarterTurn();
           rescan();
         });
 
@@ -1877,8 +2071,10 @@
         function setPinch(total) {
           var most = lensRange().max;
           var lens = Math.min(most, Math.max(1, total));
-          var part = Math.min(MOST_ZOOM, Math.max(1, total / lens));
+          var least = Math.pow(MOST_ZOOM, byId("zoom").min / 100);
+          var part = Math.min(MOST_ZOOM, Math.max(least, total / lens));
           byId("zoom").value = (100 * Math.log(part)) / Math.log(MOST_ZOOM);
+          choosing = false;
           if (most > 1) {
             byId("lens-zoom").value = lens * byId("lens-zoom").min;
             applyLensZoom();
@@ -1912,9 +2108,10 @@
           overlay.setPointerCapture(event.pointerId);
           if (fingers.size === 2) {
             drag = null; // a pinch is neither a drag nor a tap
+            drawOverlay(); // clears any half-drawn box
             pinch = { gap: fingerGap(), zoom: lensRange().now * pictureZoom() };
           } else if (fingers.size === 1) {
-            drag = { last: point, moved: 0 };
+            drag = { start: point, last: point, moved: 0, box: null };
           }
         });
         overlay.addEventListener("pointermove", function (event) {
@@ -1931,11 +2128,16 @@
           drag.moved += Math.hypot(dx, dy);
           if (drag.moved < 12) return; // still a tap
           drag.last = point;
-          if (!isStill() || pickingWhite) return;
-          var scale = viewScale();
-          var angle = -viewAngle();
-          focus.x -= (dx * Math.cos(angle) - dy * Math.sin(angle)) / scale;
-          focus.y -= (dx * Math.sin(angle) + dy * Math.cos(angle)) / scale;
+          if (pickingWhite) return;
+          if (settings.drag === "box") {
+            drag.box = boxBetween(drag.start, point);
+            drawOverlay();
+            return;
+          }
+          if (!isStill()) return;
+          var shift = toPicture(dx, dy);
+          focus.x -= shift.x;
+          focus.y -= shift.y;
           rescan();
         });
         function liftFinger(event) {
@@ -1945,9 +2147,15 @@
           if (fingers.size < 2) pinch = null;
           return tapped;
         }
-        overlay.addEventListener("pointercancel", liftFinger);
+        overlay.addEventListener("pointercancel", function (event) {
+          liftFinger(event);
+          drawOverlay(); // clears any half-drawn box
+        });
         overlay.addEventListener("pointerup", function (event) {
-          if (!liftFinger(event)) return;
+          var box = drag && drag.box;
+          var tapped = liftFinger(event);
+          if (box) useBox(box);
+          if (!tapped) return;
           var point = canvasPoint(event);
           if (pickingWhite) setWhite(point);
           else if (isStill()) addBand(point);
@@ -2039,7 +2247,7 @@
         }
 
         // ==================== SETTINGS ====================
-        function addChips(groupId, setting, options) {
+        function addChips(groupId, setting, options, changed) {
           options.forEach(function (option) {
             var chip = document.createElement("button");
             chip.type = "button";
@@ -2047,8 +2255,13 @@
             chip.textContent = option[1];
             chip.dataset.option = option[0];
             chip.addEventListener("click", function () {
+              if (settings[setting] === option[0]) return;
               settings[setting] = option[0];
               markChips(groupId, setting);
+              if (changed) {
+                changed();
+                return;
+              }
               forgetReadings();
               if (mode !== "idle") {
                 decodeFound();
@@ -2066,6 +2279,17 @@
             chip.setAttribute("aria-pressed", String(active));
           });
         }
+        addChips("drag-mode", "drag", [
+          ["move", "Move picture"], ["box", "Box the resistor"],
+        ], function () {
+          // A view already boxed stays put when going back to moving it.
+          if (mode !== "idle" && isStill() && (choosing || settings.drag === "box")) {
+            showWhole();
+          } else {
+            byId("zoom").min = Math.min(0, byId("zoom").value);
+            show();
+          }
+        });
         addChips("tolerance-end", "end", [
           ["auto", "Auto"], ["left", "Left"], ["right", "Right"],
         ]);
